@@ -1,7 +1,7 @@
 """Dialog-owned coverage summary and plain-language evidence inspection."""
 from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (QObject, QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
-    QDialogButtonBox, QTableWidget, QTableWidgetItem,
+    QDialogButtonBox, QTableWidget, QTableWidgetItem, QScrollArea,
     QHeaderView, QAbstractItemView, QSizePolicy, Qt)
 from calibre_plugins.manganana.presentation.non_modal_window import PluginDialog as QDialog
 from calibre_plugins.manganana.publication.inventory_coverage import describe_inventory, entry_text
@@ -78,6 +78,11 @@ class CoveragePresentation(QObject):
                     status = tr(f'Other {noun} are available separately.')
                 if facts.reference_gaps or facts.warnings:
                     status += ' ' + tr('See Coverage details for items to review.')
+            numbers = facts.other_language_numbers
+            if numbers:
+                sample = ', '.join(numbers[:4]) + ('…' if len(numbers) > 4 else '')
+                note = tr('Only listed in other languages: {}').format(sample)
+                status = ' · '.join(filter(None, (note, status.strip())))
             self.status.setText(status)
         else:
             summary = {'loading': 'Checking the listing from {} · {}',
@@ -100,6 +105,16 @@ class CoveragePresentation(QObject):
         popup.setWindowModality(Qt.WindowModality.WindowModal)
         popup.resize(700, 610)
         layout = QVBoxLayout(popup)
+        if facts.other_language_numbers:
+            note = QLabel(tr('Only listed in other languages: {}').format(', '.join(facts.other_language_numbers)))
+            note.setTextFormat(Qt.TextFormat.PlainText)
+            note.setWordWrap(True)
+            note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            area = QScrollArea()
+            area.setWidgetResizable(True)
+            area.setMaximumHeight(100)
+            area.setWidget(note)
+            layout.addWidget(area)
         table = QTableWidget(len(facts.groups), 2)
         table.setHorizontalHeaderLabels(['Volume group', 'Entries found'])
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

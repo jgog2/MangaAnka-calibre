@@ -53,7 +53,7 @@ def poll():
         action.qaction.trigger();check(action._mangaanka_window is d,'One toolbar-owned instance')
         check(str(LIBRARY).casefold().replace('/','\\') in d.nonmodal_session.label.text().casefold().replace('/','\\'),'Persistent destination is actual disposable library')
         from calibre_plugins.manganana.app.main import SOURCE_REGISTRY
-        check([s.source_id for s in SOURCE_REGISTRY.all()]==['mangadex','mangapill','weebcentral','mangak','atsu'],'Five packaged providers registered')
+        check([s.source_id for s in SOURCE_REGISTRY.all()]==['mangadex','mangapill','weebcentral','mangak','atsu','kaliscans','amilova'],'Seven packaged providers registered')
         from calibre_plugins.manganana.presentation import choose_manga_resources as resources
         root=resources.asset_root();check(all((root/n).is_file() for n in resources.UI_FILES),'Every UI resource extracted from plugin')
         check((root/'assets/audio/mangaanka_complete.mp3').stat().st_size==78576,'Built-in MP3 available')

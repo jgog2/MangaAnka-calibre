@@ -71,7 +71,7 @@ Edit titles, authors, series numbers, and covers before import. Optional cover s
 
 ![MangaAnkā supported providers and source preferences](docs/readme/08-provider-settings.png)
 
-Use MangaDex, MangaPill, WeebCentral, MangaK, and Atsu, with identifiable source badges throughout browsing. Enable or disable providers from Settings while keeping publication-reference options separate from the download source.
+Use MangaDex, MangaPill, WeebCentral, MangaK, Atsu, and KaliScans, with identifiable source badges throughout browsing. Enable or disable providers from Settings while keeping publication-reference options separate from the download source.
 
 ## Bookmarks
 
@@ -85,7 +85,17 @@ The mailbox beside Settings shows a blue dot when a bookmarked manga has new cha
 
 Save books as **CBZ, PDF or EPUB**, or as **AZW3 for Kindle (experimental)**. AZW3 output has not been checked on a physical Kindle, so [feedback is welcome](https://github.com/jgog2/MangaNana-calibre/issues).
 
-The interface is available in **English, French and German**. Reading language is a separate setting next to the search box. MangaDex offers many languages, depending on the title; the other sources are English only.
+The interface is available in **English, French, German and Spanish**. Reading language is a separate setting next to the search box. MangaDex offers many languages, depending on the title; the other sources are English only.
+
+If a chapter list includes multiple languages, MangaAnkā excludes entries tagged with a different language. A small note shows chapter numbers listed only in other languages. Open **Coverage details** for the full list. Some numbers represent extras or alternate editions. A provider that sends only the requested language may give no indication of other versions.
+
+### KaliScans and long strips
+
+To search KaliScans, enable **KaliScans** under **Manga Sources** and **Show 18+ search results** in **Preferences**. The source is off by default because its maturity tags are inconsistent. Use **Chapters** and search or paste a KaliScans series link. MangaAnkā treats this catalog as English because the sampled listings did not include reliable per-chapter translation labels.
+
+For scrolling comics, select **Split long strips** under **Reading & Layout** in Book Customization. Images taller than twice their width are divided into portrait pages in top-to-bottom order. The splitter looks for quiet rows near each cut. Check the live preview because panels and speech bubbles can cross page boundaries. Split pages use lossless PNG and may take more space. Choose **Single Pages** to keep the original strips.
+
+The Ko-fi button beside Settings opens [jgog2’s support page](https://ko-fi.com/jgog2) in your browser.
 
 ## Install
 

@@ -71,6 +71,7 @@ class InventoryCoverage:
     reference_volumes: tuple = ()
     reference_gaps: tuple = ()
     warnings: tuple = ()
+    other_language_numbers: tuple = ()
 
     @property
     def summary(self):
@@ -128,6 +129,11 @@ def describe_inventory(*, state, provider_id, provider_name, language, rows=(), 
     source_count = sum(str(row.get('_source_id') or row.get('source_id') or provider_id) == provider_id for row in entries)
     packaged = bool(entries) and all(row.get('_unit_kind') == 'volume' for row in entries)
     mixed_units = not packaged and any(row.get('_unit_kind') == 'volume' for row in entries)
+    excluded = {number for row in raw for number in row.get('_other_language_numbers', ())}
+    if excluded:
+        from calibre_plugins.manganana.providers.cross_source_fallback import normalize_chapter_number
+        # Approved fallback rows can already supply an excluded number.
+        excluded.difference_update(normalize_chapter_number(row.get('chapter')) for row in entries)
     references = set()
     ambiguous = set(getattr(manifest, 'ambiguous_chapter_keys', ()) or ())
     for chapter in getattr(manifest, 'chapters', ()) or ():
@@ -144,6 +150,7 @@ def describe_inventory(*, state, provider_id, provider_name, language, rows=(), 
     return InventoryCoverage(state=state, provider=provider_name, language=language,
         source_entries=source_count, other_entries=len(entries)-source_count,
         packaged=packaged, mixed_units=mixed_units,
+        other_language_numbers=tuple(sorted(excluded, key=Decimal)),
         groups=tuple((key, by_volume[key]) for key in sorted(by_volume, key=order)),
         ungrouped=tuple(ungrouped), reference_volumes=tuple(sorted(references, key=order)),
         reference_gaps=tuple(sorted(references-set(by_volume), key=order)), warnings=warnings)

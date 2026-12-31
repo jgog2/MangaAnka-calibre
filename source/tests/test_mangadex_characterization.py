@@ -324,6 +324,15 @@ class ChapterDiscoveryCharacterizationTests(unittest.TestCase):
         ])
         self.assertEqual(chapters[3]["pages"], 25)
 
+    def test_language_filter_precedes_deduplication_and_preserves_regions(self):
+        data = [{'id': str(i), 'attributes': {'chapter': number, 'translatedLanguage': code}}
+                for i, (number, code) in enumerate([('1', 'es-la'), ('1', 'es'), ('1.2', 'es-la'),
+                                                    ('2', 'es'), ('3', None)])]
+        source = MangaDexSource(api_json=lambda *args, **kwargs: {'data': data})
+        chapters = source.get_chapters(MANGA_URL, 'es')
+        self.assertEqual(['1', '3', '4'], [row['id'] for row in chapters])
+        self.assertEqual(('1.2',), chapters[0]['_other_language_numbers'])
+
     def test_duplicate_and_external_chapters_are_excluded(self):
         chapters = self.functions["fetch_chapter_entries"](MANGA_URL, "en")
         ids = {row["id"] for row in chapters}

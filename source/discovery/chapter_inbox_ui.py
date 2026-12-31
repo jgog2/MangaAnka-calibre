@@ -251,7 +251,22 @@ class ChapterInbox(QObject):
         grid.removeWidget(dialog.settings_button)
         self.actions = QWidget()
         row = QHBoxLayout(self.actions); row.setContentsMargins(0, 0, 0, 0); row.setSpacing(8)
-        row.addWidget(self.button); row.addWidget(dialog.settings_button)
+        from qt.core import QIcon, QDesktopServices, QUrl
+        from calibre_plugins.manganana.presentation.choose_manga_resources import asset_root
+        self.kofi = QToolButton()
+        self.kofi.setIcon(QIcon(str(asset_root() / 'assets/ui/icons/kofi.png')))
+        self.kofi.setIconSize(QSize(130, 26))
+        self.kofi.setFixedSize(134, 30)
+        self.kofi.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.kofi.setAccessibleName(tr('Support me on Ko-fi'))
+        self.kofi.setToolTip(tr('Support me on Ko-fi'))
+        self.kofi.setStyleSheet('QToolButton {background:transparent; border:1px solid transparent; padding:0; border-radius:8px;}'
+                                'QToolButton:hover, QToolButton:focus {border-color:#ff9868;}')
+        self.kofi.clicked.connect(lambda: QDesktopServices.openUrl(QUrl('https://ko-fi.com/jgog2')))
+        row.addWidget(self.button)
+        row.addWidget(self.kofi)
+        row.addWidget(dialog.settings_button)
+        dialog.header.header_actions = self.actions
         grid.addWidget(self.actions, 0, 2, Qt.AlignmentFlag.AlignRight)
         self.panel = None
         self.timer = QTimer(self); self.timer.setSingleShot(True)
@@ -282,6 +297,8 @@ class ChapterInbox(QObject):
         for key, row in list(self.bookmarks().items()):
             source = SOURCE_REGISTRY.get(row['source_id'])
             if source is None or not is_source_enabled(prefs, source) or source.parse_manga_ref(row['url']) is None:
+                continue
+            if getattr(source, 'requires_adult_preference', False) and not prefs['show_adult_search_results']:
                 continue
             language = self.language_for(key, row, source)
             if self.tracker.due(key, language, now, force):

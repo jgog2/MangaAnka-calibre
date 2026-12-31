@@ -3,11 +3,15 @@
 ## 1.1.0 (unreleased)
 
 ### Added
+- Optional KaliScans search, series links and chapter downloads with the 18+ preference enabled.
+- Split long strips in Book Customization for vertically scrolling comics.
+- A Ko-fi support button beside Settings.
 - EPUB output and import for image-based manga EPUBs.
 - Experimental AZW3 output for Kindle.
-- French and German interface, chosen from the system language or in Preferences.
+- French, German and Spanish interface, chosen from the system language or in Preferences.
 - Reading language selector on the search screen, with language tags on results.
 - Separate settings for reading, title and interface language.
+- Mixed-language chapter lists now flag numbers available only in other languages and exclude differently tagged releases.
 - New-chapter inbox for bookmarks: a mailbox beside Settings, with a blue dot for unread updates. Bookmarks are checked about every 6 hours while MangaAnkā is open. This can be turned off, or started by hand.
 
 ### Changed

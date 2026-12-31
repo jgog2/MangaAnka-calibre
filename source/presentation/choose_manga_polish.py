@@ -435,7 +435,8 @@ QPushButton#tertiaryAction {font-size:12px;}
         body.setStyleSheet('QWidget#settingsPage {background:transparent;border:0;}')
         for title,section in d.customization_sections.items():
             outer.removeWidget(section);section.setParent(body);column.addWidget(section)
-            park_layout(section.content,self.parking)
+            if title != 'Translation':
+                park_layout(section.content,self.parking)
             section.content.setContentsMargins(8,5,2,3);section.content.setSpacing(7)
             section.summary.hide()
             section.header.toggled.connect(lambda _on,s=section:s.summary.hide())
@@ -463,6 +464,8 @@ QPushButton#tertiaryAction {font-size:12px;}
         for button,text in ((d.portrait_btn,'Single Pages'),(d.landscape_btn,'Paired Pages')):
             button.setText(text);button.setIcon(QIcon());button.setMinimumSize(0,0);button.setMaximumHeight(30)
         row('Reading & Layout','Page display',[(d.portrait_btn,1),(d.landscape_btn,1)])
+        d.strip_btn.setMaximumHeight(30)
+        row('Reading & Layout', 'Webtoon', [(d.strip_btn, 1)])
         d.reading_direction_label=row('Reading & Layout','Reading direction',[(d.reading_direction,1)])
         def preset(section,combo,save,menu):
             more=QToolButton();more.setText('…');more.setAccessibleName(section+' preset actions')

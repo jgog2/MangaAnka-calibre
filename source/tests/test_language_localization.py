@@ -6,11 +6,19 @@ from calibre_plugins.manganana.discovery.saved_manga_ui import filter_languages
 
 class LanguageTests(unittest.TestCase):
     def test_system_locales_and_explicit_override(self):
-        for locale, expected in [('fr-CA', 'fr'), ('de_AT', 'de'), ('en-GB', 'en'), ('pl', 'en')]:
+        for locale, expected in [('fr-CA', 'fr'), ('de_AT', 'de'), ('en-GB', 'en'), ('es-MX', 'es'), ('es_ES', 'es'), ('pl', 'en')]:
             self.assertEqual(expected, resolve_language('system', [locale]))
+        self.assertEqual('es', resolve_language('es', ['en-US']))
         self.assertEqual('de', resolve_language('de', ['fr']))
         self.assertEqual('fr', resolve_language('system', ['it', 'fr-FR']))
         self.assertEqual('en', resolve_language('system', []))
+
+    def test_menu_languages_match_translation_columns(self):
+        from calibre_plugins.manganana.common.i18n import UI_LANGUAGES, _TRANSLATION_INDEX, _STRINGS
+        codes = {code for _, code in UI_LANGUAGES} - {'en', 'system'}
+        self.assertEqual(codes, set(_TRANSLATION_INDEX))
+        for source, row in _STRINGS.items():
+            self.assertEqual(len(codes), len(row), source)
 
     def test_message_fields_are_preserved(self):
         from string import Formatter
@@ -18,7 +26,7 @@ class LanguageTests(unittest.TestCase):
         def fields(message):
             return [field for _, field, _, _ in Formatter().parse(message) if field is not None]
         for source in _STRINGS:
-            for language in ('fr', 'de'):
+            for language in ('fr', 'de', 'es'):
                 with self.subTest(message=source, language=language):
                     translated = tr(source, language)
                     self.assertTrue(translated.strip())
@@ -51,7 +59,7 @@ class LanguageTests(unittest.TestCase):
         from tests.rc_ui_behavior import dialog
         previous = prefs['ui_language']
         try:
-            for code in ('en', 'fr', 'de'):
+            for code in ('en', 'fr', 'de', 'es'):
                 prefs['ui_language'] = code
                 with self.subTest(language=code), dialog() as (window, app):
                     window._set_workflow_mode('import')
@@ -67,10 +75,12 @@ class LanguageTests(unittest.TestCase):
     def test_dialog_and_status_text(self):
         self.assertEqual('Quellenvergleich fehlgeschlagen.', tr('Inventory comparison failed.', 'de'))
         self.assertEqual('Clé API Google Books', tr('Google Books API Key', 'fr'))
-        for code in ('fr', 'de'):
+        for code in ('fr', 'de', 'es'):
             self.assertIn('MangaDex', tr('Loading {} metadata...', code).format('MangaDex'))
 
     def test_translation_fallback(self):
+        self.assertEqual('Idioma de lectura', tr('Reading language', 'es'))
+        self.assertEqual('Capítulos nuevos: 3 sin leer', tr('New chapters: {} unread', 'es').format(3))
         self.assertEqual('Lesesprache', tr('Reading language', 'de'))
         self.assertEqual('Langue de lecture', tr('Reading language', 'fr'))
         self.assertEqual('Search', tr('Search', 'en'))

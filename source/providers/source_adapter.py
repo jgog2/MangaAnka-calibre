@@ -30,6 +30,39 @@ def acquire_volume_inventory(source, value, language):
     return plan, chapters
 
 
+class ChapterLanguageFilter:
+    """Filter before deduplication. Compare explicit numbers within one listing only."""
+
+    def __init__(self, language, *, prefiltered=False):
+        self.language = language.strip().lower()
+        self.prefiltered = prefiltered
+        self.other_numbers = set()
+
+    def accepts(self, number, language):
+        code = str(language or '').strip().lower()
+        if not code:
+            # Some already language-filtered feeds omit the tag.
+            return self.prefiltered
+        if code == self.language:
+            return True
+        from calibre_plugins.manganana.providers.cross_source_fallback import normalize_chapter_number
+        key = normalize_chapter_number(number)
+        if key is not None:
+            self.other_numbers.add(key)
+        return False
+
+    def finish(self, entries):
+        if entries and self.other_numbers:
+            from calibre_plugins.manganana.providers.cross_source_fallback import normalize_chapter_number
+            excluded = self.other_numbers.difference(
+                normalize_chapter_number(row.get('chapter')) for row in entries)
+            if excluded:
+                # Provider lists travel through projections as individual dictionaries.
+                # Keep listing evidence once, without adding a downloadable placeholder.
+                entries[0] = dict(entries[0], _other_language_numbers=tuple(sorted(excluded)))
+        return entries
+
+
 class SourceAdapter(ABC):
     """Calibre-independent interface implemented by a manga source."""
 

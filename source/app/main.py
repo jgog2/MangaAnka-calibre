@@ -149,10 +149,13 @@ from calibre_plugins.manganana.common.core_helpers import (
     volume_from_name,
 )
 from calibre_plugins.manganana.common.i18n import tr, UI_LANGUAGES
+from calibre_plugins.manganana.books.imaging.local_translation import installed, translate_records, translation_summary
 from calibre_plugins.manganana.providers.mangadex_source import MangaDexSource
 from calibre_plugins.manganana.providers.mangapill_source import MangaPillSource
 from calibre_plugins.manganana.providers.mangak_source import MangaKSource
 from calibre_plugins.manganana.providers.atsu_source import AtsuSource
+from calibre_plugins.manganana.providers.kaliscans_source import KaliScansSource
+from calibre_plugins.manganana.providers.amilova_source import AmilovaSource
 from calibre_plugins.manganana.providers.weebcentral_source import WeebCentralSource
 from calibre_plugins.manganana.providers.source_registry import SourceRegistry
 from calibre_plugins.manganana.providers.source_coordinator import (
@@ -539,8 +542,10 @@ MANGAPILL_SOURCE = MangaPillSource()
 WEEBCENTRAL_SOURCE = WeebCentralSource()
 MANGAK_SOURCE = MangaKSource()
 ATSU_SOURCE = AtsuSource()
+KALISCANS_SOURCE = KaliScansSource()
+AMILOVA_SOURCE = AmilovaSource()
 SOURCE_REGISTRY = SourceRegistry((MANGADEX_SOURCE, MANGAPILL_SOURCE, WEEBCENTRAL_SOURCE,
-                                  MANGAK_SOURCE, ATSU_SOURCE))
+                                  MANGAK_SOURCE, ATSU_SOURCE, KALISCANS_SOURCE, AMILOVA_SOURCE))
 SOURCE_COORDINATOR = SourceCoordinator(SOURCE_REGISTRY)
 ENRICHMENT_REGISTRY = DEFAULT_ENRICHMENT_REGISTRY
 
@@ -962,12 +967,17 @@ def build_landscape_pages(records, direction='rtl', log=None, detailed=False, pr
 
 
 def output_page_jobs(records, layout, direction, check_cancel=None, log=None):
+    if layout == 'long_strip':
+        from calibre_plugins.manganana.books.imaging.strip_layout import strip_jobs
+        return strip_jobs(records, load_page_record, check_cancel)
     if layout == 'paired_landscape':
         return build_landscape_pages(records, direction, log=log, plan_only=True, check_cancel=check_cancel)
     return [{'kind':'INDIVIDUAL','records':(record,)} for record in records], {'individuals':len(records)}
 
 
 def output_job_size(job, processing):
+    if 'crop' in job:
+        return job['size']
     record = job['records'][0]
     size = ((record['image'].size if record.get('image') is not None else record['size'])
             if job['kind'] == 'INDIVIDUAL' else (1680,1264))
@@ -989,6 +999,16 @@ def render_output_page(job, processing, check_cancel=None, in_memory=False, over
     kind, records = job['kind'], job['records']
     record = records[0]
     ceiling = (720,540) if overview else None
+    if 'crop' in job:
+        with job['strip'].crop(job['crop']) as piece:
+            if framing:
+                piece = portrait_framing(_to_rgb(piece), framing, check_cancel)
+            result = apply_processing(piece, processing, check_cancel=check_cancel, working_ceiling=ceiling)
+            if in_memory:
+                return '.png', result.copy(), kind
+            buffer = BytesIO()
+            result.save(buffer, 'PNG')
+            return '.png', buffer.getvalue(), kind
     if kind == 'INDIVIDUAL' and framing:
         value = load_page_record(record)
         if isinstance(value, Image.Image):
@@ -1582,6 +1602,11 @@ class DownloadWorker(QThread):
         finalized = getattr(self, 'output_metadata', {}).get(output_identity(row))
         snapshot = dict(finalized or dict(row, series=self.series, author=self.author),
                         language=(finalized or {}).get('language') or self.language)
+        if getattr(self, 'translation', None):
+            target = self.translation[1]
+            snapshot['language'] = target
+            if not finalized:
+                snapshot['title'] += ' [' + target.upper() + ' · MT]'
         return dict(effective_output_metadata(snapshot,output_format=self.output_format,cover_mode=self.cover_mode),
                     chapter_number=(row.get('chapter') or {}).get('chapter'))
 
@@ -1636,6 +1661,8 @@ class DownloadWorker(QThread):
                 self._check_cancel()
                 blob = source.fetch_binary(url, timeout=50, retries=5, retry_callback=self.log.emit)
                 ext = image_extension(url)
+                if hasattr(source, 'page_extension'):
+                    ext = source.page_extension(blob)
                 blob, size, exif_changed, exif_orientation = _normalize_exif_orientation(blob, ext)
                 if exif_changed:
                     self.log.emit(f'EXIF orientation normalized: Volume {volume:g}, Chapter {ch_label}, page {page_in_chapter} (orientation {exif_orientation}).' if volume is not None else f'EXIF orientation normalized: standalone Chapter {ch_label}, page {page_in_chapter} (orientation {exif_orientation}).')
@@ -1674,6 +1701,8 @@ class DownloadWorker(QThread):
 
         acquisition_seconds = time.perf_counter()-acquisition_started
         self.log.emit(f'Download complete in {acquisition_seconds:.2f}s.')
+        if getattr(self,'translation',None):
+            records, _ = translate_records(records, self.translation, self._check_cancel, self.log.emit)
         jobs, _layout_stats = output_page_jobs(records, self.page_layout, self.reading_direction, self._check_cancel, self.log.emit)
         workers = final_workers(self.processing)
         backend = 'native acceleration' if (self.processing.output_depth and self.processing.dithering != 'off'
@@ -2161,7 +2190,8 @@ class PairingPreviewWorker(QThread):
                 ch_title=str(chapter.get('title') or '').strip()
                 manifest=chapter_source.get_page_manifest(chapter['id'])
                 full_urls=manifest.get('full') or []
-                saver_urls=manifest.get('data_saver') or list(full_urls)
+                saver_urls=(list(full_urls) if getattr(self,'full_quality',False)
+                            else manifest.get('data_saver') or list(full_urls))
                 if len(full_urls) != len(saver_urls):
                     raise RuntimeError(f'MangaDex returned mismatched preview page lists for Chapter {ch_label}.')
                 for page_in_chapter, saver_url in enumerate(saver_urls, 1):
@@ -2270,6 +2300,8 @@ class PairingPreviewWorker(QThread):
                     self.log.emit('Preview sample ended on an incomplete pair; sampling one additional source page.')
                     fetch_until(target)
                     pages,stats=build_landscape_pages(records,self.direction,log=self.log.emit,detailed=True,in_memory=True,check_cancel=self._check_cancel,plan_only=True)
+            elif self.layout == 'long_strip':
+                pages, stats = output_page_jobs(records, self.layout, self.direction, self._check_cancel)
             else:
                 pages=[(record['ext'],record['image'],'INDIVIDUAL') for record in records]
                 stats={'individuals':len(pages),'spreads':0,'pairs':0,'isolated':0}
@@ -2324,6 +2356,15 @@ class ProcessingPreviewWorker(QThread):
             started = time.perf_counter()
             self._check_cancel()
             records = self.sample['records']
+            translation = getattr(self,'translation',None)
+            translation_stats = None
+            if translation:
+                cached = self.sample.get('_translation')
+                if not cached or cached[0] != translation:
+                    translated, translation_stats = translate_records(records, translation, self._check_cancel)
+                    self._check_cancel()
+                    cached = self.sample['_translation'] = (translation, translated, translation_stats)
+                _, records, translation_stats = cached
             jobs, stats = output_page_jobs(records, self.sample['layout'], self.direction, self._check_cancel)
             dimensions = {i:output_job_size(job, self.processing) for i,job in enumerate(jobs,1)}
             selected = list(enumerate(jobs,1))
@@ -2384,7 +2425,7 @@ class ProcessingPreviewWorker(QThread):
             self.ready.emit({'thumbs':thumbs, 'stats':stats, 'processing':self.processing,
                              'dimensions':dimensions, 'detail_page':self.detail_page,
                              'detail_image':detail, 'detail_error':detail_error,
-                             'dark_status':dark_status,
+                             'dark_status':dark_status, 'translation_stats':translation_stats,
                              'emulation_metadata':emulation_metadata,
                              'emulation_error':emulation_error,
                              'emulation_seconds':emulation_seconds,
@@ -3142,6 +3183,9 @@ class MangaSourcesDialog(QDialog):
                 ))
                 layout.addWidget(icon)
             name = QLabel(spec.get('text') or source.display_name)
+            if getattr(source, 'requires_adult_preference', False):
+                name.setText(name.text() + '  ·  18+')
+                name.setToolTip(tr('Enable “Show 18+ search results” in Preferences to load this title.'))
             name.setStyleSheet('font-size:12px; font-weight:750; color:#F1F1F1;')
             layout.addWidget(name); layout.addStretch(1)
             checkbox = QCheckBox(tr('Enabled'))
@@ -4035,6 +4079,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         worker = ProcessingPreviewWorker(sample, self.reading_direction.currentData(), self.processing,
                                          detail_page=self._detail_page,
                                          screen_emulation_id=self._screen_emulation_id, framing=self.page_framing.value(), gutter_px=self.page_gutter.value())
+        if hasattr(self, 'translation_original') and not self.translation_original.isChecked():
+            worker.translation = self._translation_settings()
         self._processing_worker = worker
         worker.ready.connect(lambda data, t=token, k=key: self._on_processing_ready(data, t, k))
         worker.failed.connect(lambda msg, t=token, k=key: self._on_processing_failed(msg, t, k))
@@ -4050,6 +4096,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
     def _on_processing_ready(self, data, token, key):
         if not self._processing_result_current(token, key): return
         self.workflow_state.mark_preview_ready()
+        if data.get('translation_stats') is not None:
+            self.translation_status.setText(translation_summary(data['translation_stats']))
+        elif hasattr(self, 'translation_original') and self.translation_original.isChecked():
+            self.translation_status.setText(tr('Showing original. Export still uses the translation.'))
         self._processed_page_count = data.get('output_count', len(data.get('thumbs') or ()))
         if data.get('detail_page') is None:
             self._overview_images = data.get('provisional_images', {})
@@ -5195,6 +5245,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         choices.addWidget(self.portrait_btn,1); choices.addWidget(self.landscape_btn,1); cv.addLayout(choices)
         self.page_layout=QComboBox(); self.page_layout.addItem('Portrait (Individual Pages)','original_pages'); self.page_layout.addItem('Landscape (Paired Pages)','paired_landscape')
         pli=self.page_layout.findData(prefs['page_layout']); self.page_layout.setCurrentIndex(max(0,pli)); self.page_layout.hide()
+        self.page_layout.addItem(tr('Split long strips'), 'long_strip')
+        self.strip_btn = QPushButton(tr('Split long strips'))
+        self.strip_btn.setObjectName('layoutChoice')
+        self.strip_btn.setCheckable(True)
+        self.strip_btn.setAutoDefault(False)
+        self.strip_btn.setToolTip(tr('Split tall images near blank rows. Check the preview for cuts through artwork.'))
+        self.strip_btn.clicked.connect(lambda checked: self._choose_layout('long_strip' if checked else 'original_pages'))
+        cv.addWidget(self.strip_btn)
         self.portrait_btn.clicked.connect(lambda: self._choose_layout('original_pages'))
         self.landscape_btn.clicked.connect(lambda: self._choose_layout('paired_landscape'))
 
@@ -5202,6 +5260,28 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.reading_direction=QComboBox(); self.reading_direction.addItem('Right to Left (Manga)','rtl'); self.reading_direction.addItem('Left to Right','ltr')
         rdi=self.reading_direction.findData(prefs['reading_direction']); self.reading_direction.setCurrentIndex(max(0,rdi))
         cv.addWidget(self.reading_direction_label); cv.addWidget(self.reading_direction)
+        cv = section('Translation')
+        self.customization_sections['Translation'].title = tr('Offline translation')
+        self.customization_sections['Translation'].set_expanded(False)
+        self.translation_target = QComboBox()
+        self.translation_target.addItem(tr('Off'), '')
+        for label, code in [('Français','fr'), ('Deutsch','de'), ('Español','es')]:
+            self.translation_target.addItem('English → ' + label, code)
+        cv.addWidget(self.translation_target)
+        self.translation_original = QCheckBox(tr('Show original in preview only'))
+        self.translation_original.setEnabled(False)
+        cv.addWidget(self.translation_original)
+        self.translation_folder = QPushButton(tr('Choose translation folder…'))
+        self.translation_folder.setAutoDefault(False)
+        self.translation_folder.setToolTip(prefs['translation_root'])
+        self.translation_folder.clicked.connect(self._pick_translation_folder)
+        cv.addWidget(self.translation_folder)
+        self.translation_status = QLabel(tr('Experimental. Translates detected English dialogue locally.'))
+        self.translation_status.setWordWrap(True)
+        self.translation_status.setStyleSheet(text_style(12))
+        cv.addWidget(self.translation_status)
+        self.translation_target.currentIndexChanged.connect(self._translation_changed)
+        self.translation_original.toggled.connect(self._compare_original)
         cv = section('Page Framing')
         framing_row = QHBoxLayout()
         framing_row.addWidget(QLabel(tr('Preset')))
@@ -5571,10 +5651,47 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.url.setEnabled(False); self.load_btn.setEnabled(False)
         self._set_stage('choose_manga')
 
+    def _translation_settings(self):
+        target = self.translation_target.currentData() if hasattr(self, 'translation_target') else ''
+        return (prefs['translation_root'], target) if target else None
+
+    def _pick_translation_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, tr('Choose translation folder…'), prefs['translation_root'])
+        if not folder:
+            return
+        if not installed(folder, self.translation_target.currentData() or 'es'):
+            self.translation_status.setText(tr('Choose a trusted translation folder first.'))
+            return
+        if QMessageBox.question(self, tr('Offline translation'),
+                tr('Run the local translator from this folder? Only use a folder you trust.') + '\n' + folder
+                ) != QMessageBox.StandardButton.Yes:
+            return
+        prefs['translation_root'] = folder
+        self.translation_folder.setToolTip(folder)
+        self._translation_changed()
+
+    def _compare_original(self, *_args):
+        self._overview_dirty = True
+        self._schedule_processing_render()
+
+    def _translation_changed(self, *_args):
+        settings = self._translation_settings()
+        self.translation_original.blockSignals(True)
+        self.translation_original.setChecked(False)
+        self.translation_original.blockSignals(False)
+        self.translation_original.setEnabled(bool(settings))
+        self.translation_status.setText(
+            tr('Choose a trusted translation folder first.') if settings and not installed(*settings)
+            else tr('Experimental. Translates detected English dialogue locally.'))
+        self._update_customization_summaries()
+        self.invalidate_preview()
+        self._compare_original()
+
     def _update_customization_summaries(self, *_args):
         sections = self.customization_sections
         if 'Output Quality' not in sections or not hasattr(self, 'dither_strength'):
             return
+        sections['Translation'].summary.set_summary(self.translation_target.currentText())
         sections['Reading & Layout'].summary.set_summary(
             f'{self.page_layout.currentText()} • {self.reading_direction.currentText()}')
         sections['Page Framing'].summary.set_summary(
@@ -5590,6 +5707,13 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def _set_stage(self, stage):
         self.workflow_state.go_to(stage)
+        if stage == 'book_customization' and self.workflow_mode != 'import':
+            english = self.language.currentData() == 'en'
+            if not english:
+                self.translation_target.setCurrentIndex(0)
+            self.translation_target.setEnabled(english)
+        elif stage == 'book_customization':
+            self.translation_target.setEnabled(True)
         panels={
             'choose_manga':self._choose_stage_panel,
             'book_customization':self._book_customization_stage_panel,
@@ -5664,6 +5788,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.workflow_hint.setText(tr('Preview updates automatically as you customize your book.'))
             return
         if self.workflow_state.stage == 'book_customization':
+            settings = self._translation_settings()
+            if settings and not installed(*settings):
+                self.workflow_hint.setText(tr('Choose a trusted translation folder first.'))
+                return
             try:
                 self.validate_details()
             except Exception as exc:
@@ -8240,7 +8368,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.reading_direction_label.setEnabled(direction_enabled)
         if hasattr(self, 'portrait_btn'):
             self.portrait_btn.blockSignals(True); self.landscape_btn.blockSignals(True)
-            self.portrait_btn.setChecked(not enabled); self.landscape_btn.setChecked(enabled)
+            strips = self.page_layout.currentData() == 'long_strip'
+            self.portrait_btn.setChecked(not enabled and not strips); self.landscape_btn.setChecked(enabled)
+            self.strip_btn.setChecked(strips)
             self.portrait_btn.blockSignals(False); self.landscape_btn.blockSignals(False)
         if hasattr(self, 'pairing_preview_btn'):
             self.pairing_preview_btn.setVisible(True)
@@ -8404,8 +8534,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
     def current_signature(self):
         # Book-plan validity excludes cover presentation. The cover queue owns
         # mode/inclusion/number-format invalidation without recounting pages.
+        translation = self._translation_settings() if hasattr(self,'translation_target') else None
         if self.workflow_mode == 'import':
-            return self._import_signature()
+            return self._import_signature() + ((translation,) if translation else ())
         applied_title,applied_author,applied_series=self._applied_metadata_values()
         signature = (
             self.workflow_mode, self.current_source_id, self.current_manga_url, applied_title, applied_author, applied_series,
@@ -8414,8 +8545,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._chapter_output_mode.value,
             tuple(sorted((str(key),str(value)) for key,value in self._manual_volume_assignments.items())),
             self.page_layout.currentData(), self.reading_direction.currentData(), self.current_processing_settings(), self.page_framing.value(), self.page_gutter.value(),
-            self.output_format.currentData() if hasattr(self,'output_format') else 'cbz'
+            self.output_format.currentData() if hasattr(self,'output_format') else 'cbz',
         )
+        if translation:
+            signature += (translation,)
         catalog = getattr(self, 'catalog_review', None)
         if catalog and catalog.selection_token:
             evidence = (getattr(self, '_reference_bundle', {}) or {}).get('publication_evidence') or {}
@@ -8444,7 +8577,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         selection=(tuple(sorted(self._selected_chapter_ids)) if self.workflow_mode == 'chapter'
                    else (tuple(sorted(self._selected_volumes)),bool(self._standalone_selected)))
         return (self.workflow_mode,self.current_source_id,self.current_manga_url,
-                self.language.currentData(),selection,self.page_layout.currentData(),
+                self.language.currentData(),selection,
+                bool(getattr(self,'translation_target',None) and self.translation_target.currentData()),
+                self.page_layout.currentData(),
                 self.reading_direction.currentData())
 
     def _reset_live_preview(self, message='Preview loads automatically when reading pages are available.'):
@@ -8628,7 +8763,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             tr('Manga downloads and Calibre import') + '\n\n' +
             tr('Build') + ': ' + GIT_COMMIT + '\nWindows, macOS, Linux\n' +
             tr('Minimum Calibre version') + ': 9.13\n' +
-            tr('Interface languages') + ': English, Français, Deutsch\n'
+            tr('Interface languages') + ': ' + ', '.join(label for label, code in UI_LANGUAGES if code != 'system') + '\n'
         )
         box.exec()
 
@@ -9746,6 +9881,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             _base, applied_author, applied_series = self._applied_metadata_values()
             row.setdefault('author',applied_author); row.setdefault('series',applied_series)
             row.setdefault('language',self.language.currentData() or 'en')
+            settings = self._translation_settings()
+            if settings:
+                row['language'] = settings[1]
+                if not row.get('_machine_translation'):
+                    row['title'] = row.get('title','') + ' [' + settings[1].upper() + ' · MT]'
+                    row['_machine_translation'] = True
             row['output_overrides']=dict(self._output_metadata_overrides.get(output_identity(row), row.get('output_overrides',{})))
             row.update(effective_output_metadata(row,output_format=self.output_format.currentData(),cover_mode=self.cover_mode.currentData()))
         self._sync_output_cover_numbers()
@@ -9862,7 +10003,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         pages_s = format_page_count(selected_pages)
         existing_count = int(self.preview_data.get('existing_count', 0) or 0)
         replacement_count = int(self.preview_data.get('replacement_count', 0) or 0)
-        layout_text = 'Landscape paired pages' if self.page_layout.currentData() == 'paired_landscape' else 'Portrait pages'
+        layout_text = {'paired_landscape': 'Landscape paired pages', 'long_strip': 'Split long strips'}.get(
+            self.page_layout.currentData(), 'Portrait pages')
         language_text = self.language.currentText() or 'Unknown language'
         if self.workflow_mode == 'import':
             languages=sorted({r.get('language') or 'und' for r in rows if r.get('selected')})
@@ -10042,6 +10184,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self.reading_direction.currentData(),planned_chapters,
                 layout=self.page_layout.currentData(),sample_label=label,
             )
+            self.pairing_preview_worker.full_quality = bool(self._translation_settings())
         self.pairing_preview_worker.ready.connect(lambda data,rid=request_id,key=sample_key:self.on_pairing_preview_ready(data,rid,key))
         self.pairing_preview_worker.failed.connect(lambda msg,rid=request_id,key=sample_key:self.on_pairing_preview_failed(msg,rid,key))
         self.pairing_preview_worker.progress.connect(lambda pct,text,rid=request_id,key=sample_key:self.on_pairing_preview_progress(pct,text,rid,key))
@@ -10149,6 +10292,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def _set_download_ui_locked(self, locked, capture=True):
         """Keep the visible configuration synchronized with the active job."""
+        self.customization_sections['Translation'].setEnabled(not locked)
         if hasattr(self, 'catalog_review'): self.catalog_review.setEnabled(not locked)
         if locked and capture:
             self._active_series_indices = snapshot_overrides((self.preview_data or {}).get('rows') or ())
@@ -10186,7 +10330,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         controls = [
             self.search_box, self.prefer_colored, self.search_btn, self.url, self.load_btn,
             self.search_results, self.show_more_btn, self.alt_titles_btn, self.volume_list, self.select_all_btn, self.clear_volume_btn,
-            self.portrait_btn, self.landscape_btn, self.language, self.reading_direction,
+            self.portrait_btn, self.landscape_btn, self.strip_btn, self.language, self.reading_direction,
             self.start, self.end, self.covers, self.cover_mode, self.cover_preview_btn, self.pad, self.pairing_preview_btn, self.screen_emulation,
             self.chapter_output_combo, self.title, self.series, self.author, self.apply_metadata_btn,
             self.preferences_btn, self.sources_btn, self.about_btn,
@@ -10202,7 +10346,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         else:
             for control in (
                 self.search_box, self.prefer_colored, self.search_btn, self.url, self.load_btn,
-                self.search_results, self.portrait_btn, self.landscape_btn, self.covers, self.cover_mode, self.cover_preview_btn, self.screen_emulation,
+                self.search_results, self.portrait_btn, self.landscape_btn, self.strip_btn, self.covers, self.cover_mode, self.cover_preview_btn, self.screen_emulation,
                 self.pad, self.chapter_output_combo, self.title, self.series, self.author,
                 self.preferences_btn, self.sources_btn, self.about_btn,
             ):
@@ -10300,6 +10444,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                                                                  if row.get('selected') and row.get('group')] or None)
             self.worker.log.connect(self.add_log); self.worker.progress.connect(self.on_progress); self.worker.stats.connect(self.on_stats)
             self._active_output_requests = [deepcopy(row) for row in self.preview_data['rows'] if row.get('selected')]
+            self.worker.translation = self._translation_settings()
             self.worker.output_edition = self._selected_edition
             self.worker.output_directory = str(Path(config_dir)/'plugins'/'MangaAnka-prepared-output')
             self._retain_async_worker(self.worker)

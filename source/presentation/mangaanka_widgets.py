@@ -179,7 +179,7 @@ class MangaAnkaHeader(QFrame):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
 
     def _reflow(self):
-        wing = max(self.brand.sizeHint().width(), self.version.sizeHint().width())
+        wing = max(self.brand.sizeHint().width(), getattr(self, 'header_actions', self.version).sizeHint().width())
         self.grid.setColumnMinimumWidth(0, wing)
         self.grid.setColumnMinimumWidth(2, wing)
         required = 2 * wing + self.stepper.sizeHint().width() + 2 * self.grid.horizontalSpacing()

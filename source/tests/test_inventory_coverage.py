@@ -24,6 +24,19 @@ class CoverageTests(unittest.TestCase):
         values.update(kwargs)
         return describe_inventory(**values)
 
+    def test_language_warning_uses_explicit_evidence_and_clears(self):
+        from calibre_plugins.manganana.providers.source_adapter import ChapterLanguageFilter
+        check = ChapterLanguageFilter('en')
+        data = [('1', 'en'), ('1.0', 'de'), ('1.2', 'es'), ('1.20', 'fr'), ('2', 'en'),
+                ('special', 'es'), ('2.5', None), ('10.5', 'es'), ('9.5', 'de')]
+        rows = check.finish([dict(chapter=n) for n, lang in data if check.accepts(n, lang)])
+        self.assertEqual(['1', '2'], [row['chapter'] for row in rows])
+        self.assertEqual(('1.2', '9.5', '10.5'), self.facts(rows).other_language_numbers)
+        self.assertEqual(('9.5', '10.5'), self.facts(rows+[dict(chapter='1.20')]).other_language_numbers)
+        for state in ('loading', 'error', 'empty'):
+            self.assertFalse(self.facts(rows, state=state).other_language_numbers)
+        self.assertFalse(self.facts([dict(chapter='1'), dict(chapter='5')]).other_language_numbers)
+
     def test_counts_records_not_highest_number(self):
         result = self.facts([dict(id='a', chapter='1'), dict(id='b', chapter='999')])
         self.assertEqual(2, result.source_entries)

@@ -292,6 +292,7 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
         worker = LocalBookWorker(rows, self.current_processing_settings(), self.page_layout.currentData(),
                                  self.reading_direction.currentData(), self.output_format.currentData(),
                                  self.cover_mode.currentData(), self.covers.isChecked(), self.pad.isChecked(), framing=self.page_framing.value(), gutter_px=self.page_gutter.value())
+        worker.translation = self._translation_settings()
         self._active_output_requests = [dict(row) for row in rows]
         from calibre.constants import config_dir
         worker.output_directory = str(Path(config_dir)/'plugins'/'MangaAnka-prepared-output')

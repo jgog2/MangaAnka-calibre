@@ -18,7 +18,7 @@ from calibre_plugins.manganana.common.core_helpers import (
     collect_titles,
     is_doujinshi_entry,
 )
-from calibre_plugins.manganana.providers.source_adapter import SourceAdapter
+from calibre_plugins.manganana.providers.source_adapter import ChapterLanguageFilter, SourceAdapter
 from calibre_plugins.manganana.version_info import USER_AGENT
 
 
@@ -262,6 +262,7 @@ class MangaDexSource(SourceAdapter):
 
     @SourceAdapter.capture_chapter_inventory
     def get_chapters(self, value, language, start_volume=None, end_volume=None):
+        language_filter = ChapterLanguageFilter(language, prefiltered=True)
         manga_id=self._require_id(value); entries=[]; seen_ids=set(); seen_logical=set(); offset=0; limit=500
         while True:
             params=[('limit',str(limit)),('offset',str(offset)),('order[volume]','asc'),('order[chapter]','asc'),('order[readableAt]','asc'),('translatedLanguage[]',language)]
@@ -282,11 +283,13 @@ class MangaDexSource(SourceAdapter):
                     if end_volume is not None and numeric>end_volume: continue
                 elif start_volume is not None or end_volume is not None: continue
                 chapter=str(attrs.get('chapter') or '').strip(); logical=(numeric,chapter) if chapter else ('bonus',chapter_id)
+                if not language_filter.accepts(chapter, attrs.get('translatedLanguage')):
+                    continue
                 if logical in seen_logical: continue
                 seen_logical.add(logical); entries.append({'id':chapter_id,'volume':numeric,'chapter':chapter,'title':str(attrs.get('title') or '').strip(),'pages':int(attrs.get('pages') or 0)})
             offset += len(rows)
             if len(rows)<limit: break
-        return entries
+        return language_filter.finish(entries)
 
     def _aggregate_plan(self, value, language, start_volume=None, end_volume=None):
         manga_id=self._require_id(value); params=[('translatedLanguage[]',language),('includeUnavailable','0')]

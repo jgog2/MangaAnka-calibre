@@ -13,28 +13,32 @@ MANGA_URL = f"https://mangadex.org/title/{MANGA_ID}/example"
 
 
 class SourceRegistryTests(unittest.TestCase):
-    def test_application_registers_all_five_sources_without_url_collisions(self):
+    def test_application_registers_all_seven_sources_without_url_collisions(self):
         from calibre_plugins.manganana.providers.mangapill_source import MangaPillSource
         from calibre_plugins.manganana.providers.weebcentral_source import WeebCentralSource
         from calibre_plugins.manganana.providers.mangak_source import MangaKSource
         from calibre_plugins.manganana.providers.atsu_source import AtsuSource
+        from calibre_plugins.manganana.providers.kaliscans_source import KaliScansSource
+        from calibre_plugins.manganana.providers.amilova_source import AmilovaSource
         from calibre_plugins.manganana.providers.source_policy import enabled_sources
 
         namespace = {cls.__name__: cls for cls in (
-            SourceRegistry, MangaDexSource, MangaPillSource, WeebCentralSource, MangaKSource, AtsuSource)}
+            SourceRegistry, MangaDexSource, MangaPillSource, WeebCentralSource, MangaKSource, AtsuSource, KaliScansSource, AmilovaSource)}
         root = Path(__file__).resolve().parent.parent
         tree = ast.parse((root / 'app/main.py').read_text(encoding='utf-8'))
         names = {'MANGADEX_SOURCE', 'MANGAPILL_SOURCE', 'WEEBCENTRAL_SOURCE',
-                 'MANGAK_SOURCE', 'ATSU_SOURCE', 'SOURCE_REGISTRY'}
+                 'MANGAK_SOURCE', 'ATSU_SOURCE', 'KALISCANS_SOURCE', 'AMILOVA_SOURCE', 'SOURCE_REGISTRY'}
         assignments = [node for node in tree.body if isinstance(node, ast.Assign)
                        and any(isinstance(target, ast.Name) and target.id in names for target in node.targets)]
         exec(compile(ast.Module(body=assignments, type_ignores=[]), 'registry assignments', 'exec'), namespace)
         registry = namespace['SOURCE_REGISTRY']
-        self.assertEqual(['mangadex', 'mangapill', 'weebcentral', 'mangak', 'atsu'],
+        self.assertEqual(['mangadex', 'mangapill', 'weebcentral', 'mangak', 'atsu', 'kaliscans', 'amilova'],
                          [source.source_id for source in registry.all()])
         for source_id, url in (
             ('mangadex', MANGA_URL), ('mangapill', 'https://mangapill.com/manga/5674/example'),
             ('weebcentral', 'https://weebcentral.com/series/01J76XY7KWP8KX5RFGVZY5TR95/example'),
+            ('amilova', 'https://www.amilova.com/en/comics-manga/10/amilova.html'),
+            ('kaliscans', 'https://kaliscans.org/series/example'),
             ('mangak', 'https://mangak.io/one-piece'), ('atsu', 'https://atsu.moe/manga/Xqitk'),
         ):
             self.assertEqual(source_id, registry.identify(url).source.source_id)
