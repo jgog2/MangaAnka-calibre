@@ -75,3 +75,7 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Sriracha
+
+`assets/translator/lettering.ttf` is Sriracha Regular (Latin subset, converted from WOFF2 to TTF). Copyright (c) 2015, Cadson Demak; Copyright (c) 2014, Pablo Impallari. SIL Open Font License 1.1, full text in `assets/translator/OFL.txt`.

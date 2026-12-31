@@ -1,62 +1,66 @@
 """Offline translation before layout. No network, source mutation or shell commands."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 import time
 
 from PIL import Image
+from calibre_plugins.manganana.books.imaging.translator_setup import (
+    clean_environment, installed, interpreter, refresh_engine)
 from calibre_plugins.manganana.common.i18n import tr
 
-
-def installed(root, target):
-    if not root or target not in ('fr', 'de', 'es'):
-        return False
-    return all((Path(root)/name).is_file() for name in (
-        'engine.py', 'env/Scripts/python.exe', 'eng.traineddata',
-        'en_'+target+'/sentencepiece.model', 'en_'+target+'/model/model.bin'))
+PAGE_TIMEOUT = 240
 
 
-def _run(root, target, directory, check, count):
+def _run(settings, directory, check, count, progress):
+    root, target, names, font = settings
     if not installed(root, target):
-        raise ValueError(tr('Choose a trusted translation folder first.'))
+        raise ValueError(tr('Set up the translator for this language first.'))
     base = Path(root).resolve()
-    env = {k:v for k,v in os.environ.items() if k.upper() not in ('PYTHONPATH','PYTHONHOME')}
-    command = [str(base/'env/Scripts/python.exe'), '-I', str(base/'engine.py'), target]
-    with subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as proc:
-        deadline = time.monotonic() + 60 + 90 * count
+    refresh_engine(base)
+    options = json.dumps(dict(names=list(names), font=font))
+    results, errors = directory / 'results.txt', directory / 'errors.txt'
+    with results.open('wb') as output, errors.open('wb') as problems:
+        process = subprocess.Popen([str(interpreter(base)), '-I', str(base / 'engine.py'), target, options],
+                                   cwd=directory, env=clean_environment(), stdin=subprocess.DEVNULL,
+                                   stdout=output, stderr=problems,
+                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        done, deadline = 0, time.monotonic() + PAGE_TIMEOUT
         try:
-            while True:
+            while process.poll() is None:
                 check()
-                try:
-                    stdout, _ = proc.communicate(timeout=.2)
-                    break
-                except subprocess.TimeoutExpired:
-                    if time.monotonic() > deadline:
-                        raise TimeoutError(tr('Offline translation failed. Check the language pack.'))
+                finished = results.read_bytes().count(b'\n')
+                if finished != done:
+                    done, deadline = finished, time.monotonic() + PAGE_TIMEOUT
+                    progress(done)
+                if time.monotonic() > deadline:
+                    raise TimeoutError(tr('Offline translation failed.') + ' (timeout)')
+                time.sleep(.15)
         finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.communicate()
-    if proc.returncode:
-        raise RuntimeError(tr('Offline translation failed. Check the language pack.'))
-    return [json.loads(line) for line in stdout.splitlines()]
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    if process.returncode:
+        lines = errors.read_text('utf-8', 'replace').strip().splitlines()
+        raise RuntimeError(tr('Offline translation failed.') + (' ' + lines[-1][:300] if lines else ''))
+    rows = [json.loads(line) for line in results.read_text('utf-8').splitlines()]
+    if len(rows) != done:
+        progress(len(rows))
+    return rows
 
 
 def translate_records(records, settings, check, log=None, *, runner=_run):
     if not settings:
         return records, (0,0,0)
-    root,target = settings
     results = []
     total = skipped = unchanged = 0
     # Bound temporary disk space and preserve disk-backed imports.
     for start in range(0,len(records),32):
         batch = records[start:start+32]
-        if log:
-            log(tr('Translating pages {}–{} of {}').format(start+1,start+len(batch),len(records)))
+        def progress(done, start=start):
+            if log and (done % 5 == 0 or start+done == len(records)):
+                log(tr('Translated {} of {} pages').format(start+done,len(records)))
         with tempfile.TemporaryDirectory(prefix='anka-translate-') as tmp:
             folder = Path(tmp)
             for n,record in enumerate(batch):
@@ -68,7 +72,7 @@ def translate_records(records, settings, check, log=None, *, runner=_run):
                     dest.write_bytes(Path(record['local_path']).read_bytes())
                 else:
                     dest.write_bytes(record['blob'])
-            info = runner(root,target,folder,check,len(batch))
+            info = runner(settings,folder,check,len(batch),progress)
             if len(info) != len(batch):
                 raise ValueError(tr('Incomplete translation output.'))
             for n,(record,(name,done,missed)) in enumerate(zip(batch,info)):

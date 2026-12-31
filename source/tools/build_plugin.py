@@ -125,6 +125,8 @@ PYTHON_FILES = (
     'providers/amilova_source.py',
     'books/imaging/strip_layout.py',
     'books/imaging/local_translation.py',
+    'books/imaging/translator_setup.py',
+    'app/settings/translation_ui.py',
     'providers/cross_source_fallback.py',
     'providers/mangadex_source.py',
     'providers/mangak_continuations.py',

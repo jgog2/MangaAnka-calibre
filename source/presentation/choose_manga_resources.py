@@ -10,6 +10,8 @@ PROVIDER_FILES = tuple(f'assets/ui/provider_shaders/{name}_Shader.{ext}'
     for ext in ('frag', 'png'))
 UI_FILES = (*PROVIDER_FILES,
     'assets/ui/icons/kofi.png',
+    'assets/translator/engine.py', 'assets/translator/requirements.txt',
+    'assets/translator/lettering.ttf', 'assets/translator/OFL.txt',
     'assets/audio/mangaanka_complete.mp3',
     'assets/ui/icons/chevron-down.svg','assets/ui/icons/sort-ascending.svg','assets/ui/icons/sort-descending.svg',
     'assets/ui/selected_work_hero.frag', 'assets/ui/selected_work_hero.png',

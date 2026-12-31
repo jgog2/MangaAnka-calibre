@@ -4,10 +4,11 @@ import tempfile
 import unittest
 
 from PIL import Image
-from calibre_plugins.manganana.books.imaging.local_translation import installed, translate_records
+from calibre_plugins.manganana.books.imaging.local_translation import translate_records
+from calibre_plugins.manganana.books.imaging.translator_setup import installed
 
 
-def fake_run(root,target,folder,check,count):
+def fake_run(settings,folder,check,count,progress):
     info=[]
     for path in sorted(folder.glob('*.input')):
         with Image.open(path) as source:
@@ -18,7 +19,7 @@ def fake_run(root,target,folder,check,count):
 
 class TranslationTests(unittest.TestCase):
     def setUp(self):
-        self.settings=('test','es')
+        self.settings=('test','es',(),'')
         self.image=Image.new('RGB',(80,40),'white')
         b=io.BytesIO()
         self.image.save(b,'PNG')

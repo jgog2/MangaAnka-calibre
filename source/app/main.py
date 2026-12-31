@@ -149,7 +149,7 @@ from calibre_plugins.manganana.common.core_helpers import (
     volume_from_name,
 )
 from calibre_plugins.manganana.common.i18n import tr, UI_LANGUAGES
-from calibre_plugins.manganana.books.imaging.local_translation import installed, translate_records, translation_summary
+from calibre_plugins.manganana.books.imaging.local_translation import translate_records, translation_summary
 from calibre_plugins.manganana.providers.mangadex_source import MangaDexSource
 from calibre_plugins.manganana.providers.mangapill_source import MangaPillSource
 from calibre_plugins.manganana.providers.mangak_source import MangaKSource
@@ -4079,8 +4079,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         worker = ProcessingPreviewWorker(sample, self.reading_direction.currentData(), self.processing,
                                          detail_page=self._detail_page,
                                          screen_emulation_id=self._screen_emulation_id, framing=self.page_framing.value(), gutter_px=self.page_gutter.value())
-        if hasattr(self, 'translation_original') and not self.translation_original.isChecked():
-            worker.translation = self._translation_settings()
+        controls = getattr(self, 'translation_controls', None)
+        if controls is not None and controls.ready() and not controls.original.isChecked():
+            worker.translation = controls.settings()
         self._processing_worker = worker
         worker.ready.connect(lambda data, t=token, k=key: self._on_processing_ready(data, t, k))
         worker.failed.connect(lambda msg, t=token, k=key: self._on_processing_failed(msg, t, k))
@@ -5263,25 +5264,13 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         cv = section('Translation')
         self.customization_sections['Translation'].title = tr('Offline translation')
         self.customization_sections['Translation'].set_expanded(False)
-        self.translation_target = QComboBox()
-        self.translation_target.addItem(tr('Off'), '')
-        for label, code in [('Français','fr'), ('Deutsch','de'), ('Español','es')]:
-            self.translation_target.addItem('English → ' + label, code)
-        cv.addWidget(self.translation_target)
-        self.translation_original = QCheckBox(tr('Show original in preview only'))
-        self.translation_original.setEnabled(False)
-        cv.addWidget(self.translation_original)
-        self.translation_folder = QPushButton(tr('Choose translation folder…'))
-        self.translation_folder.setAutoDefault(False)
-        self.translation_folder.setToolTip(prefs['translation_root'])
-        self.translation_folder.clicked.connect(self._pick_translation_folder)
-        cv.addWidget(self.translation_folder)
-        self.translation_status = QLabel(tr('Experimental. Translates detected English dialogue locally.'))
-        self.translation_status.setWordWrap(True)
+        from calibre_plugins.manganana.app.settings.translation_ui import TranslationControls
+        controls = self.translation_controls = TranslationControls(self, cv)
+        self.translation_target, self.translation_original = controls.target, controls.original
+        self.translation_status = controls.status
         self.translation_status.setStyleSheet(text_style(12))
-        cv.addWidget(self.translation_status)
-        self.translation_target.currentIndexChanged.connect(self._translation_changed)
-        self.translation_original.toggled.connect(self._compare_original)
+        controls.changed.connect(self._translation_changed)
+        controls.compared.connect(self._compare_original)
         cv = section('Page Framing')
         framing_row = QHBoxLayout()
         framing_row.addWidget(QLabel(tr('Preset')))
@@ -5652,37 +5641,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._set_stage('choose_manga')
 
     def _translation_settings(self):
-        target = self.translation_target.currentData() if hasattr(self, 'translation_target') else ''
-        return (prefs['translation_root'], target) if target else None
-
-    def _pick_translation_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, tr('Choose translation folder…'), prefs['translation_root'])
-        if not folder:
-            return
-        if not installed(folder, self.translation_target.currentData() or 'es'):
-            self.translation_status.setText(tr('Choose a trusted translation folder first.'))
-            return
-        if QMessageBox.question(self, tr('Offline translation'),
-                tr('Run the local translator from this folder? Only use a folder you trust.') + '\n' + folder
-                ) != QMessageBox.StandardButton.Yes:
-            return
-        prefs['translation_root'] = folder
-        self.translation_folder.setToolTip(folder)
-        self._translation_changed()
+        controls = getattr(self, 'translation_controls', None)
+        return controls.settings() if controls is not None else None
 
     def _compare_original(self, *_args):
         self._overview_dirty = True
         self._schedule_processing_render()
 
     def _translation_changed(self, *_args):
-        settings = self._translation_settings()
-        self.translation_original.blockSignals(True)
-        self.translation_original.setChecked(False)
-        self.translation_original.blockSignals(False)
-        self.translation_original.setEnabled(bool(settings))
-        self.translation_status.setText(
-            tr('Choose a trusted translation folder first.') if settings and not installed(*settings)
-            else tr('Experimental. Translates detected English dialogue locally.'))
         self._update_customization_summaries()
         self.invalidate_preview()
         self._compare_original()
@@ -5788,9 +5754,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.workflow_hint.setText(tr('Preview updates automatically as you customize your book.'))
             return
         if self.workflow_state.stage == 'book_customization':
-            settings = self._translation_settings()
-            if settings and not installed(*settings):
-                self.workflow_hint.setText(tr('Choose a trusted translation folder first.'))
+            if self._translation_settings() and not self.translation_controls.ready():
+                self.workflow_hint.setText(tr('Set up the translator or turn it off to continue.'))
                 return
             try:
                 self.validate_details()
