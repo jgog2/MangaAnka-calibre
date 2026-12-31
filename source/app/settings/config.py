@@ -36,6 +36,7 @@ prefs.defaults['framing_presets'] = {}
 prefs.defaults['recent_searches']=[]
 prefs.defaults['recent_search_artwork']={}
 prefs.defaults['update_auto_check']=True
+prefs.defaults['bookmark_auto_check']=True
 prefs.defaults['update_last_attempt']=0
 prefs.defaults['update_last_success']=0
 prefs.defaults['update_ignored_version']=''

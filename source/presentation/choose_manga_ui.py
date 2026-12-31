@@ -135,6 +135,9 @@ class ChooseMangaDialog(MangaNanaDialog):
         if hasattr(self,'discovery_view'):enable(self)
         from calibre_plugins.manganana.app.updates.release_updates_ui import ReleaseUpdates
         self.release_updates=ReleaseUpdates(self)
+        if hasattr(self,'saved_manga'):
+            from calibre_plugins.manganana.discovery.chapter_inbox_ui import ChapterInbox
+            self.chapter_inbox=ChapterInbox(self)
         self._chapter_card_items=set()
         self._chapter_card_timer=QTimer(self);self._chapter_card_timer.setSingleShot(True)
         self._chapter_card_timer.timeout.connect(self._materialize_chapter_cards)
@@ -180,6 +183,8 @@ class ChooseMangaDialog(MangaNanaDialog):
         if self.loaded_metadata and hasattr(self, 'fidelity'):
             self._refresh_hero()
             self.fidelity.sync_inventory()
+            if hasattr(self, 'chapter_inbox'):
+                self.chapter_inbox.language_chosen(self.workflow_state.selected_provider_record)
 
     def _detach_ui_input(self, *_):
         self._ui_input_active=False

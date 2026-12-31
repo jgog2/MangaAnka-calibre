@@ -271,6 +271,11 @@ class SavedManga(QObject):
             if not self.store.contains(row) and (source is None or source.parse_manga_ref(row.get('url') or '') is None):
                 raise ValueError('This listing has no supported provider URL')
             self.store.toggle(row)
+            inbox = getattr(self.dialog, 'chapter_inbox', None)
+            if inbox is not None:
+                if row is self.dialog.workflow_state.selected_provider_record:
+                    inbox.language_chosen(row)
+                inbox.soon()
             if self.showing:
                 self.refresh()
             else:

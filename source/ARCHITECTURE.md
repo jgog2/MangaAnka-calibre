@@ -30,3 +30,7 @@ Application imports use explicit canonical subsystem paths. There are no legacy 
 The regular package manifest is explicit in `tools/build_plugin.py`; it excludes tests, experimental modules and popup laboratories. Rebuilding the optional DLL is a separate opt-in operation. Follow [BUILDING.md](BUILDING.md) for building and isolated testing.
 
 This reorganization does not split the large main controller into new abstractions. Such refactoring would be a separate behavioral change. Provider facts, publication identity, output identity and editable bibliography keep their existing ownership.
+
+## Bookmark chapter updates
+
+`discovery/chapter_tracking.py` owns the rules and `plugins/MangaNana-chapter-updates.json`; it has no Qt or network code. State is kept per bookmark key and language. The first nonempty inventory is a silent baseline and seen chapters are never forgotten. `discovery/chapter_inbox_ui.py` owns the mailbox, the panel and one sequential `ChapterCheckWorker`, which pauses between requests and leaves a source alone after two errors in a row. Disabled sources are not contacted.

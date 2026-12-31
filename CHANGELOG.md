@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 (in development)
+
+### Added
+- New-chapter inbox for bookmarks: a mailbox beside Settings, with a blue dot for unread updates.
+- Bookmarks are checked about every 6 hours while MangaAnkā is open. This can be turned off, or started by hand.
+
+### Notes
+- The first check of a bookmark only records its existing chapters.
+- Each bookmark follows your reading language, or the language you picked for that title.
+- Checks do not run while the MangaAnkā window is closed.
+
 ## 1.1.0 (unreleased)
 
 ### Added

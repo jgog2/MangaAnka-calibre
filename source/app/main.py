@@ -7512,7 +7512,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         discovery_kind=load_context.discovery_kind
         discovery_value=load_context.discovery_value
         # A preference change while metadata was in flight takes precedence.
-        requested_language=reading_language()
+        wanted=self.__dict__.pop('_title_language',None)
+        requested_language=wanted[1] if wanted and wanted[0] == discovery_value else reading_language()
         md=data.get('metadata') or {}
         if md.get('adult') and not prefs['show_adult_search_results']:
             self.loaded_metadata=None; self.current_manga_url=''; self._current_plan=None; self._chapter_plan_items=(); self._chapter_acquisition_items=(); self._chapter_acquisition_error=''; self._selected_chapter_ids.clear()
