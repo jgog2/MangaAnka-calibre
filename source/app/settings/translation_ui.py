@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 from PIL import ImageFont
-from qt.core import QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QObject, QPlainTextEdit, QPushButton, QThread, QTimer, pyqtSignal
+from qt.core import QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QObject, QPlainTextEdit, QPushButton, QThread, QTimer, QToolButton, QVBoxLayout, QWidget, Qt, pyqtSignal
 from calibre.constants import config_dir
 from calibre_plugins.manganana.app.settings.config import prefs
 from calibre_plugins.manganana.books.imaging import translator_setup as setup
@@ -89,7 +89,17 @@ class TranslationControls(QObject):
         self.install.setAutoDefault(False)
         self.install.clicked.connect(self._setup)
         self.original = QCheckBox(tr('Show original in preview only'))
-        self.names_label = QLabel(tr('Names to keep'))
+        self.advanced = QToolButton()
+        self.advanced.setText(tr('Advanced options'))
+        self.advanced.setCheckable(True)
+        self.advanced.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.advanced.setArrowType(Qt.ArrowType.RightArrow)
+        self.advanced.setStyleSheet('QToolButton{border:none;background:transparent;padding:4px 0;}')
+        self.advanced.toggled.connect(self._toggle_advanced)
+        self.panel = QWidget()
+        inner = QVBoxLayout(self.panel)
+        inner.setContentsMargins(0, 0, 0, 0)
+        self.names_label = QLabel(tr('Do not translate'))
         self.find = QPushButton(tr('Find names'))
         self.find.setAutoDefault(False)
         self.find.setToolTip(tr('Looks up this series on AniList. Only the title is sent.'))
@@ -120,13 +130,15 @@ class TranslationControls(QObject):
         row = QHBoxLayout()
         row.addWidget(self.names_label, 1)
         row.addWidget(self.find)
-        layout.addLayout(row)
-        layout.addWidget(self.names)
-        layout.addWidget(self.names_note)
+        inner.addLayout(row)
+        inner.addWidget(self.names)
+        inner.addWidget(self.names_note)
         row = QHBoxLayout()
         row.addWidget(self.font, 1)
         row.addWidget(self.font_reset)
-        layout.addLayout(row)
+        inner.addLayout(row)
+        layout.addWidget(self.advanced)
+        layout.addWidget(self.panel)
         layout.addWidget(self.status)
         self._names = ()
         self.target.currentIndexChanged.connect(self._target_changed)
@@ -150,11 +162,12 @@ class TranslationControls(QObject):
         target = self.target.currentData()
         ready = self.ready()
         self.original.setEnabled(ready)
-        for widget in (self.original, self.names_label, self.find, self.names, self.names_note, self.font):
+        for widget in (self.original, self.advanced):
             widget.setVisible(bool(target))
+        self.panel.setVisible(bool(target) and self.advanced.isChecked())
         font = prefs['translation_font']
         self.font.setText(tr('Lettering font: {}').format(Path(font).stem) if font else tr('Use your own lettering font…'))
-        self.font_reset.setVisible(bool(target and font))
+        self.font_reset.setVisible(bool(font))
         if self.worker is not None:
             return
         self.install.setVisible(bool(target) and not ready)
@@ -168,7 +181,11 @@ class TranslationControls(QObject):
         elif not ready:
             self.status.setText(tr('One-time setup. Afterwards it works without internet.'))
         else:
-            self.status.setText(tr('Machine translation. Check the preview, since mistakes are likely.'))
+            self.status.setText(tr('Experimental machine translation. Check the preview, since mistakes are likely.'))
+
+    def _toggle_advanced(self, shown):
+        self.advanced.setArrowType(Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
+        self.panel.setVisible(shown and bool(self.target.currentData()))
 
     def _target_changed(self, *_args):
         self.original.blockSignals(True)

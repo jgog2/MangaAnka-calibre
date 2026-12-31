@@ -3,7 +3,7 @@
 All acquisitions, selection, generations, mappings and stage guards remain in
 the existing dialog. This subclass only arranges its native presentation.
 """
-from calibre_plugins.manganana.common.i18n import tr
+from calibre_plugins.manganana.common.i18n import interface_language, tr
 from qt.core import (Qt, QSize, QWidget, QLabel, QPushButton,
     QLineEdit, QComboBox, QVBoxLayout, QHBoxLayout, QGridLayout, QBoxLayout,
     QListView, QAbstractItemView, QTimer, QEvent, QFont, QPainter, QColor, QIcon,
@@ -317,6 +317,9 @@ class ChooseMangaDialog(MangaNanaDialog):
     def _publish_discovery_records(self,records):
         from qt.core import QListWidgetItem
         from calibre_plugins.manganana.discovery.discovery_groups import provider_key
+        from calibre_plugins.manganana.discovery.localized_titles import card_titles
+        shown=card_titles(records,interface_language())
+        records=[dict(record,_shown_title=shown.get((record.get('source_id'),record.get('id') or record.get('url')),'')) for record in records]
         selected=self.search_results.currentItem()
         selected_key=provider_key(selected.data(256) or {}) if selected else None
         blocked=self.search_results.blockSignals(True)

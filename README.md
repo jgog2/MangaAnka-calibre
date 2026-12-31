@@ -89,7 +89,7 @@ The interface is available in **English, French, German and Spanish**. Reading l
 
 If a chapter list includes multiple languages, MangaAnkā excludes entries tagged with a different language. A small note shows chapter numbers listed only in other languages. Open **Coverage details** for the full list. Some numbers represent extras or alternate editions. A provider that sends only the requested language may give no indication of other versions.
 
-### Offline translation
+### Offline translation (experimental)
 
 Turn English pages into **French, German or Spanish** under **Offline translation** in Book Customization. The first use downloads about 255 to 340 MB. After that it runs on your own computer, free and without internet. The preview shows the translated pages before you export. This is machine translation, so expect some mistakes. See [TRANSLATION.md](source/TRANSLATION.md).
 

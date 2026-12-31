@@ -1,6 +1,6 @@
-# Offline translation
+# Offline translation (experimental)
 
-**Book Customization → Offline translation** turns English pages into French, German or Spanish. It works for downloads and imported books, and the live preview uses the same pages as the export. Machine translation makes mistakes, so check the preview.
+**Book Customization → Offline translation** turns English pages into French, German or Spanish. It works for downloads and imported books, and the live preview uses the same pages as the export. This is experimental machine translation. In a review of comic pages it had not seen, roughly one line in five was wrong or awkward, so check the preview.
 
 ## Setup
 
@@ -10,7 +10,9 @@ Everything goes into `plugins/MangaAnka-translator` in Calibre's configuration f
 
 ## Options
 
-- **Names to keep:** characters, places and attacks that stay untranslated. MangaAnkā fills this in from AniList and saves it per series. You can edit the list. Only the series title or its AniList ID is sent, never pages. If online search details are turned off, use **Find names** instead.
+The first two are under **Advanced options**.
+
+- **Do not translate:** characters, places and attacks that stay untranslated. MangaAnkā fills this in from AniList and saves it per series. You can edit the list. Only the series title or its AniList ID is sent, never pages. If online search details are turned off, use **Find names** instead.
 - **Lettering font:** the included font is Sriracha. You can choose a comic font you own.
 - **Show original in preview only:** compare pages without changing the export.
 
@@ -19,7 +21,7 @@ Everything goes into `plugins/MangaAnka-translator` in Calibre's configuration f
 `assets/translator/engine.py` runs in its own Python process, one job folder at a time.
 
 1. PaddleOCR models find and read the text. Tall strips are read in overlapping tiles.
-2. Lines are joined into balloons, and missed spaces and split words are repaired.
+2. Lines are joined into balloons, and missed spaces, lost apostrophes and single misread letters are repaired. A sentence that runs across balloons ("I've come to..." / "...take your life.") is translated once and divided between them.
 3. Names are protected. If a model rewords one, the sentence is translated again with a stand-in name that is then swapped back. A name such as Light is still translated in "turn on the light".
 4. Argos Translate models translate one sentence at a time with CTranslate2.
 5. Letters are erased only inside the balloon. Captions drawn over artwork are repainted.

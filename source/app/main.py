@@ -148,7 +148,9 @@ from calibre_plugins.manganana.common.core_helpers import (
     is_doujinshi_entry,
     volume_from_name,
 )
-from calibre_plugins.manganana.common.i18n import tr, UI_LANGUAGES
+from calibre_plugins.manganana.common.i18n import interface_language, tr, UI_LANGUAGES
+from calibre_plugins.manganana.discovery.localized_titles import (
+    add_title, base_language, is_same_title, search_alias)
 from calibre_plugins.manganana.books.imaging.local_translation import translate_records, translation_summary
 from calibre_plugins.manganana.providers.mangadex_source import MangaDexSource
 from calibre_plugins.manganana.providers.mangapill_source import MangaPillSource
@@ -3548,6 +3550,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._active_query_cache_key = ''
         self._search_loaded_stale_cache = False
         self._alias_retried_sources = set()
+        self._search_alias = None
         self._search_user_interacted = False
         self._search_offsets = {}
         self._search_has_more = {}
@@ -5262,7 +5265,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         rdi=self.reading_direction.findData(prefs['reading_direction']); self.reading_direction.setCurrentIndex(max(0,rdi))
         cv.addWidget(self.reading_direction_label); cv.addWidget(self.reading_direction)
         cv = section('Translation')
-        self.customization_sections['Translation'].title = tr('Offline translation')
+        self.customization_sections['Translation'].title = tr('Offline translation (Experimental)')
         self.customization_sections['Translation'].set_expanded(False)
         from calibre_plugins.manganana.app.settings.translation_ui import TranslationControls
         controls = self.translation_controls = TranslationControls(self, cv)
@@ -6116,6 +6119,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._late_enrichment_by_provider={}
             self._enrichment_received=not bool(prefs['search_enrichment'])
             self._alias_retried_sources=set()
+            self._search_alias=None
             self._search_user_interacted=False
             self._search_loaded_stale_cache=False
             self.search_results.clear()
@@ -6255,6 +6259,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             mapping=self._metadata_search_cache.get_provider_mapping(source_id,mid)
             if mapping is not None:
                 normalized.update(dict(mapping.value or {}))
+            if data.get('alias_retry') and self._search_alias and is_same_title(normalized,self._search_alias[0]):
+                normalized=add_title(normalized,self._search_alias[1])
             self._search_content_results.append(normalized)
             existing.add(identity)
         source_id=data.get('source_id')
@@ -6469,27 +6475,25 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._reset_reference_lookup()
         self._start_reference_lookup()
 
-    def _maybe_start_alias_retries(self, mode=None, generation=None):
-        if self.search_workers or mode != self.workflow_mode or generation != self._mode_generation:
+    def _maybe_start_alias_retries(self):
+        """Search English-only sources by the English title when another language was typed."""
+        if self.search_workers or self._search_cancel_requested or self._alias_retried_sources:
             return False
-        alias=trusted_alias_for_query(self._search_query,self._external_candidates)
-        if not alias:
-            normalized=normalize_identity_text(self._search_query)
-            # One bounded prefix retry repairs exact single-token searches when
-            # a provider only exposes the work through a broader family query.
-            # Final ranking still uses the original query, so broad noise is gated.
-            if ' ' not in normalized and len(normalized) >= 8:
-                alias=normalized[:4]
-        if not alias or normalize_identity_text(alias) == normalize_identity_text(self._search_query):
+        found=search_alias(self._search_query,self._search_content_results,self._external_candidates)
+        if not found:
             return False
+        alias,typed=found
+        mode=self.workflow_mode; generation=self._mode_generation
+        self._search_alias=found
+        self._search_content_results=[
+            add_title(row,typed) if is_same_title(row,alias) else row for row in self._search_content_results]
         started=0; started_ids=[]; request_id=self._search_request_id
         for source in self.search_coordinator.sources:
             if source.source_id in self._alias_retried_sources:
                 continue
             provider_rows=[row for row in self._search_content_results if row.get('source_id') == source.source_id]
-            # Alias retries repair genuinely empty provider searches. Weak
-            # provider-local rows remain visible and must not be overwritten.
-            if provider_rows:
+            # Rows already returned stay visible; only add to them.
+            if source.source_id == 'mangadex' or any(is_same_title(row,alias) for row in provider_rows):
                 continue
             self._alias_retried_sources.add(source.source_id)
             self.search_coordinator.mark_running(source.source_id)
@@ -6512,7 +6516,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._search_resolution_worker=None; self._search_resolutions={}
             self.search_btn.setEnabled(False); self.search_btn.setText(tr('Searching...')); self._set_cancel_action(True,'Cancel Search')
             self._search_status_timer.start()
-            self.add_log(f'Using one trusted alias retry (“{alias}”) for {started} weak/empty content source(s).')
+            self.search_progress_text.setText(tr('Also searching for “{}”…').format(alias))
+            self.add_log(f'“{typed["title"]}” is known in English as “{alias}”; searching {started} more source(s) for it.')
+        else:
+            self._rebuild_enriched_results(render=False)
         return bool(started)
 
     def _on_alias_search_ready(self, payload, mode=None, generation=None, request_id=None):
@@ -6868,6 +6875,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.search_progress_text.setText(tr('Resolving canonical work facts…'))
             self._set_search_progress_visible(True)
             self.search_progress.setVisible(True)
+            return
+        if self._maybe_start_alias_retries():
             return
         self._apply_late_search_enrichment(render=False)
         if self._search_resolution_complete:
@@ -8835,10 +8844,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         note = QLabel(tr('Choose how this manga title is displayed in MangaAnkā and Calibre. This does not change the chapter download language.'))
         note.setWordWrap(True); root.addWidget(note)
         lst = QListWidget(); lst.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel); lst.verticalScrollBar().setSingleStep(18); root.addWidget(lst, 1)
-        preferred=prefs['language']
-        rows=sorted(rows, key=lambda r: (0 if r.get('language')==preferred else 1 if r.get('language')=='en' else 2, 0 if r.get('primary') else 1, title_language_label(r).casefold(), r.get('title','').casefold()))
+        preferred=prefs['language'] if prefs['language'] != 'en' else interface_language()
+        rows=sorted(rows, key=lambda r: (0 if base_language(r.get('language'))==base_language(preferred) else 1 if r.get('language')=='en' else 2, 0 if r.get('primary') else 1, title_language_label(r).casefold(), r.get('title','').casefold()))
         for row in rows:
-            prefix = title_language_label(row)
+            prefix = tr(title_language_label(row))
             kind = 'Primary' if row.get('primary') else 'Alternate'
             item_text = f"{prefix}  |  {kind}  |  {row.get('title', '')}"
             from qt.core import QListWidgetItem

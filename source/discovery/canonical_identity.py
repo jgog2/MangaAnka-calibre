@@ -24,6 +24,15 @@ def normalize_identity_text(value):
     return ' '.join(text.split())
 
 
+def fold_accents(text):
+    """Match titles typed without accents. Marks on non-Latin letters carry meaning and stay."""
+    output = []
+    for ch in unicodedata.normalize('NFC', str(text or '')):
+        plain = unicodedata.normalize('NFD', ch)
+        output.append(plain[0] if len(plain) > 1 and plain[0].isascii() else ch)
+    return ''.join(output)
+
+
 _ALTERNATE_SCRIPT_PARENTHETICAL = re.compile(r'\s*[（(]([^（）()]*)[）)]\s*$')
 _CREATOR_GROUP_WORDS = frozenset({
     'studio', 'studios', 'team', 'group', 'productions', 'production',

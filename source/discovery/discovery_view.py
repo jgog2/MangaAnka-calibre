@@ -50,7 +50,7 @@ class DiscoveryModel(QAbstractItemModel):
         if not index.isValid():return None
         node=index.internalPointer();row=node.record or node.group.records[0]
         if role==Qt.ItemDataRole.UserRole:return node.record
-        if role==Qt.ItemDataRole.DisplayRole:return row.get('title') or 'Untitled'
+        if role==Qt.ItemDataRole.DisplayRole:return row.get('_shown_title') or row.get('title') or 'Untitled'
         if role in (Qt.ItemDataRole.ToolTipRole,Qt.ItemDataRole.AccessibleTextRole,Qt.ItemDataRole.AccessibleDescriptionRole):
             if node.group:return node.group.title+' — '+str(len(node.children))+' provider listings; expand to choose an exact source'
             count=listing_chapter_count(row)
@@ -129,7 +129,7 @@ class DiscoveryDelegate(QStyledItemDelegate):
         badge=QRect(right-width,rect.y()+16,width,22)
         title_rect=QRect(x,rect.y()+16,max(0,badge.left()-x-5),22)
         painter.setPen(QColor('#edf1f0'));painter.drawText(title_rect,Qt.AlignmentFlag.AlignVCenter,
-            metrics.elidedText(str(row.get('title') or 'Untitled'),Qt.TextElideMode.ElideRight,title_rect.width()))
+            metrics.elidedText(str(row.get('_shown_title') or row.get('title') or 'Untitled'),Qt.TextElideMode.ElideRight,title_rect.width()))
         painter.setPen(QColor(chip.accent_color if chip else '#405952'));painter.setBrush(QColor('#1b282d'))
         painter.drawRoundedRect(badge,9,9);painter.setPen(QColor('#e7eeeb'))
         if chip:

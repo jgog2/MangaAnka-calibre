@@ -150,43 +150,89 @@ class Words:
                 if len(word) > 2 or word in self.SHORT:
                     self.score[word] = math.log10(float(count)) - 12
 
+    NEGATIVE = frozenset(word + "n't" for word in 'do does did is are was were has have had ca wo would could should must need ai might'.split())
+
     @staticmethod
     def base(word):
         return CONTRACTION.sub('', word.lower().strip("'"))
 
+    def value(self, word):
+        """How common a word is, or None."""
+        low = word.lower().strip("'")
+        if low in self.NEGATIVE:
+            return -4.0
+        base = self.base(word)
+        found = self.score.get(base)
+        if found is None and base.endswith(('or', 'ors', 'ored')):
+            found = self.score.get(re.sub(r'or(s|ed)?$', r'our\1', base))       # Rumor and rumour.
+        return found
+
     def known(self, word):
-        return self.base(word) in self.score
+        return self.value(word) is not None
 
     def split(self, word):
-        """YOUDON'T becomes YOU DON'T; names and known words are untouched."""
-        if self.known(word) or len(word) < 4:
+        """YOUDON'T becomes YOU DON'T and SEENIFIRIP becomes SEEN IF I RIP; names stay whole."""
+        if self.known(word) or len(word) < 3:
             return word
-        best = None
-        for cut in range(1, len(word)):
-            left, right = word[:cut], word[cut:]
-            if left.isalpha() and right[0].isalpha() and self.known(left) and self.known(right):
-                halves = self.score[self.base(left)], self.score[self.base(right)]
-                value = sum(halves)
-                if min(halves) > -4.7 and (best is None or value > best[0]):
-                    best = value, left + ' ' + right
-        # Two uncommon halves are more likely an unknown name.
-        return best[1] if best and best[0] > -8.2 else word
+        best = [(0.0, ())] + [None] * len(word)
+        for end in range(1, len(word) + 1):
+            for start in range(max(0, end - 14), end):
+                part = word[start:end]
+                value = self.value(part) if part[0].isalpha() else None
+                if best[start] is None or value is None or value < (-6.8 if len(part) > 7 else -5.6) or (len(part) < 3 and part.lower() not in self.SHORT):
+                    continue
+                total = best[start][0] + value
+                if best[end] is None or total > best[end][0]:
+                    best[end] = total, best[start][1] + (part,)
+        if best[-1] is None:
+            return word
+        if word[0] in 'Aa' and len(word) > 4 and (self.value(word[1:]) or -9) > -5.4:
+            return word[0] + ' ' + word[1:]
+        total, parts = best[-1]
+        # Several rare or tiny pieces are more likely an unknown name.
+        if len(parts) == 2 and total > -8.2 and all(self.value(part) > -4.7 for part in parts):
+            return ' '.join(parts)
+        limit = 1.05 if len(parts) == 2 and len(word) > 4 else 1.45
+        return ' '.join(parts) if total > -limit * len(word) - .6 and total / len(parts) > -4.4 else word
 
 
 def repair(word, words):
-    """Undo one common misread letter, such as ACTLALLY, when the result is an ordinary word."""
+    """Undo one misread letter, such as ACTLALLY or HUINDRED, when the result is an ordinary word."""
     if len(word) < 6 or words.known(word):
         return word
     best = None
     for index, letter in enumerate(word.upper()):
-        for group in ('ILUJT', 'OQDC', 'VUY', 'EFB', 'MNH', 'PR'):
+        options = [word[:index] + word[index + 1:]] if letter in 'ILJT' or word[index - 1:index].upper() == letter else []
+        for group in ('ILUJT', 'OQDCG', 'VUY', 'EFB', 'MNH', 'PR'):
             if letter in group:
-                for other in group:
-                    option = word[:index] + other + word[index + 1:]
-                    value = words.score.get(option.lower(), -99)
-                    if other != letter and value > -5.5 and (best is None or value > best[0]):
-                        best = value, option
+                options += [word[:index] + other + word[index + 1:] for other in group if other != letter]
+        for option in options:
+            value = words.score.get(option.lower(), -99)
+            if value > -5.5 and (best is None or value > best[0]):
+                best = value, option
     return best[1] if best else word
+
+
+# Apostrophes the reader loses. WERE, WELL, ILL, HELL and WONT are words of their own.
+LOST = {'IVE': "I'VE", 'IM': "I'M", 'DONT': "DON'T", 'CANT': "CAN'T", 'DIDNT': "DIDN'T", 'DOESNT': "DOESN'T", 'ISNT': "ISN'T",
+        'WASNT': "WASN'T", 'COULDNT': "COULDN'T", 'WOULDNT': "WOULDN'T", 'SHOULDNT': "SHOULDN'T", 'YOURE': "YOU'RE",
+        'THEYRE': "THEY'RE", 'THATS': "THAT'S", 'WHATS': "WHAT'S", 'YOUVE': "YOU'VE", 'YOULL': "YOU'LL", 'HES': "HE'S", 'SHES': "SHE'S"}
+
+
+def clean(text, words):
+    """Repair spacing, apostrophes and single letters the reader commonly gets wrong."""
+    match_case = lambda new, old: new if old.isupper() else new.capitalize() if old[0].isupper() else new.lower()
+    text = re.sub(r"(?i)(?<![\w'])'M\b", "I'M", text)                    # ...'M NOT SURE
+    text = re.sub(r"(?i)('s)s\b", r'\1', text)                          # IT'SS
+    text = re.sub(r"(?i)(n't)(?=[a-z]{3})", r'\1 ', text)               # HASN'TFORGOTTEN
+    text = re.sub(r"[A-Za-z']+", lambda m: match_case(LOST[m[0].upper()], m[0]) if m[0].upper() in LOST else m[0], text)
+    text = re.sub(r'\b[0258](?=[A-Za-z]{3,}\b)', lambda m: {'0': 'O', '2': 'Z', '5': 'S', '8': 'B'}[m[0]], text)      # 2ODD
+    text = re.sub(r'(?<=[A-Za-z])0(?=[A-Za-z0-])', lambda m: 'O' if text.isupper() else 'o', text)
+
+    def fix(match):
+        word = words.split(match[0])
+        return word if word != match[0] else repair(word, words)
+    return re.sub(r"[A-Za-z']+", fix, text)
 
 
 def fold(word):
@@ -317,9 +363,10 @@ def source_text(block, words, names):
             text = (text + ' ' + line).strip()
     if 't' not in names.single:
         text = re.sub(r"(?<![\w'’-])T(?= [A-Za-z])", 'I', text)       # A misread I.
+    text = re.sub(r'\b2(?=[A-Za-z]{3,}\b)', 'Z', text)
     text = names.lock(text)
     text = re.sub(r"(?i)\b([a-z]{3,}in)'(?![a-z])", lambda m: m[1] + ('G' if m[1].isupper() else 'g'), text)      # KILLIN' reads as KILLING.
-    text = re.sub(r"[A-Za-z']+", lambda match: words.split(repair(match[0], words)), text)
+    text = clean(text, words)
     upper = sum(c.isupper() for c in text) > .7 * max(1, sum(c.isalpha() for c in text))
     if upper:
         # Sentence models expect ordinary capitalization.
@@ -383,7 +430,34 @@ def keep_names(parts, done, names, tokenizer, model):
     return done
 
 
-def translate(texts, tokenizer, model, names):
+# The models guess badly at one-word exclamations. Order: Spanish, French, German.
+EXCLAMATIONS = {
+    'hey': ('Oye', 'Hé', 'Hey'), 'whoa': ('Vaya', 'Ouah', 'Wow'), 'wow': ('Vaya', 'Ouah', 'Wow'), 'ugh': ('Agh', 'Argh', 'Argh'),
+    'argh': ('Agh', 'Argh', 'Argh'), 'rats': ('Maldición', 'Zut', 'Mist'), 'damn': ('Maldición', 'Bon sang', 'Verdammt'),
+    'dammit': ('Maldición', 'Bon sang', 'Verdammt'), 'damn it': ('Maldición', 'Bon sang', 'Verdammt'), 'huh': ('Eh', 'Hein', 'Hä'),
+    'eh': ('Eh', 'Hein', 'Hä'), 'oops': ('Uy', 'Oups', 'Ups'), 'yeah': ('Sí', 'Ouais', 'Ja'), 'yep': ('Sí', 'Ouais', 'Ja'),
+    'nope': ('No', 'Non', 'Nein'), 'geez': ('Caray', 'Bon sang', 'Mensch'), 'jeez': ('Caray', 'Bon sang', 'Mensch'),
+    'oh no': ('Oh, no', 'Oh non', 'Oh nein'), 'hmph': ('Hmpf', 'Hmpf', 'Hmpf'), 'oh': ('Oh', 'Oh', 'Oh'), 'ah': ('Ah', 'Ah', 'Ah'),
+    'hmm': ('Hum', 'Hum', 'Hm'), 'hm': ('Hum', 'Hum', 'Hm'), 'yikes': ('Ay', 'Aïe', 'Oje'), 'phew': ('Uf', 'Ouf', 'Puh')}
+
+
+def exclamation(part, target):
+    match = re.fullmatch(r"([.\s]*)([A-Za-z ]+?)\s*([.!?,-]*)", part)
+    if match and re.fullmatch('(?:a+h+|o+h+|u+h+|g?r+a+h+|g?r{2,}|w?a{2,}h*|e+k+|hah+a+)', match[2].lower()) and len(match[2]) > 2:
+        return part         # Aaah and similar cries read the same everywhere.
+    if match and re.fullmatch('no{2,}h?', match[2].lower()):
+        long = {'es': 'Nooo', 'fr': 'Nooon', 'de': 'Neeein'}[target]
+        return ('¡' if target == 'es' and '!' in match[3] else '') + long + (' ' if target == 'fr' and '!' in match[3] else '') + match[3]
+    choices = EXCLAMATIONS.get(match[2].lower()) if match else None
+    if not choices:
+        return None
+    word, end = choices[('es', 'fr', 'de').index(target)], match[3]
+    if target == 'es':
+        return ('¡' if '!' in end else '') + ('¿' if '?' in end else '') + word + end
+    return word + (' ' if target == 'fr' and end[:1] in ('!', '?') else '') + end
+
+
+def translate(texts, tokenizer, model, names, target=''):
     """Translate sentence by sentence so short exclamations are not dropped."""
     inputs, spans = [], []
     for text in texts:
@@ -392,11 +466,104 @@ def translate(texts, tokenizer, model, names):
         inputs += parts
     lead = [re.match(r'^[.\s]*', part)[0].strip() for part in inputs]
     done = keep_names(inputs, _models([names.show(part) for part in inputs], tokenizer, model), names, tokenizer, model)
+    if target:
+        done = [exclamation(part, target) or result for part, result in zip(inputs, done)]
     for start, end in spans:
         parts = done[start:end]
         message = ' '.join(mark + part for mark, part in zip(lead[start:end], parts)) if parts and all(parts) else ''
         # French punctuation must stay with the word before it.
         yield re.sub(r' (?=[?!:;»]|\.\.\.)', '\u00a0', message).replace('« ', '«\u00a0')
+
+
+# A balloon that starts like this is a sentence of its own.
+WHOLE = re.compile(r"\.\.+\s*(?:(?:i|you|he|she|it|we|they|there|this|these|those)\b|(?:as|if|because|when|while|so|then|what|who|how|why|where|or|but|yet)\b)", re.I)
+# Words that cannot be followed by a name, and words that cannot be followed by a new clause.
+ACTION = re.compile(r"\b(?:to|will|can|can't|won't|must|should|could|would|don't|didn't|let's)\s*\.\.+$", re.I)
+# A balloon that stops on one of these needs the next one.
+WAITING = re.compile(r"\b(?:to|will|can|can't|won't|must|should|could|would|don't|didn't|let's|no one|the|a|an|my|your|of|with|for)\s*\.\.+$", re.I)
+
+
+def continued(boxes, texts, names):
+    """Chains of balloons sharing a sentence: "I'VE COME TO..." then "...TAKE YOUR LIFE." """
+    chains = {index: [index] for index in range(len(texts))}
+    head = {index: index for index in range(len(texts))}
+    order = sorted(range(len(texts)), key=lambda index: boxes[index][1])
+    used = set()
+    for index in order:
+        if not re.match(r'\.\.+\s*\w|\.\.+[' + names.MARK + ']', texts[index]):
+            continue
+        if WHOLE.match(texts[index]) or texts[index].rstrip().endswith('?'):
+            continue
+        named = re.match(r'[.\s]*[' + names.MARK + ']', texts[index])
+        l, t, r, b = boxes[index]
+        best = None
+        for other in range(len(texts)):
+            if (other == index or other in used or head[other] == index or named and ACTION.search(texts[other])
+                    or not re.search(r'[\w,' + names.MARK + r']\.\.+$', texts[other]) or re.search(r'\b(?:but|and|or)\W*$', texts[other], re.I)):
+                continue
+            L, T, R, B = boxes[other]
+            # Earlier balloons sit above, or beside at a similar height.
+            if (T + B) / 2 > b:
+                continue
+            distance = math.hypot(max(0, l - R, L - r), max(0, t - B, T - b))
+            if not named and WAITING.search(texts[other]):
+                distance *= .3          # "I'VE COME TO..." is waiting for its verb.
+            if distance < 6 * max(b - t, B - T, 60) and (best is None or distance < best[0]):
+                best = distance, other
+        if best:
+            first = head[best[1]]
+            used.add(best[1])
+            moved = chains.pop(head[index], [])
+            chains[first] = chains[first] + moved
+            for item in moved:
+                head[item] = first
+    return list(chains.values())
+
+
+def join(texts, names):
+    parts = [re.sub(r'^[.\s]+', '', text) if index else text for index, text in enumerate(texts)]
+    parts = [re.sub(r'\s*\.\.+$', '', part) if index < len(parts) - 1 else part for index, part in enumerate(parts)]
+    # The capital only marked the start of a balloon.
+    parts[1:] = [part if re.match(r"I\b", part) else part[:1].lower() + part[1:] for part in parts[1:]]
+    return ' '.join(parts)
+
+
+def share(message, texts):
+    """Divide one translation over its balloons in proportion to the original text."""
+    words, sizes = message.split(' '), [max(1, len(text.strip('. '))) for text in texts]
+    if len(words) < len(texts):
+        return None
+    total, parts, start = sum(sizes), [], 0
+    for index in range(len(texts) - 1):
+        goal = len(message) * sum(sizes[:index + 1]) / total
+        choices = range(start + 1, len(words) - (len(texts) - index - 1) + 1)
+        def cost(cut):
+            place = len(' '.join(words[:cut]))
+            # Prefer a pause, and do not strand a short word such as "to" or "the" at the end.
+            return abs(place - goal) - (8 if words[cut - 1][-1:] in ',;:' else 0) + (5 if len(words[cut - 1]) < 4 else 0)
+        cut = min(choices, key=cost)
+        parts.append(' '.join(words[start:cut]))
+        start = cut
+    parts.append(' '.join(words[start:]))
+    last = len(parts) - 1
+    return [('...' if index else '') + part.rstrip(',') + ('...' if index < last else '') for index, part in enumerate(parts)]
+
+
+def translate_balloons(boxes, texts, tokenizer, model, names, target=''):
+    chains = continued(boxes, texts, names)
+    results = [''] * len(texts)
+    messages = translate([join([texts[index] for index in chain], names) for chain in chains], tokenizer, model, names, target)
+    alone = []
+    for chain, message in zip(chains, messages):
+        parts = share(message, [texts[index] for index in chain]) if len(chain) > 1 and message else [message] * len(chain)
+        if parts is None or (len(chain) > 1 and not message):
+            alone += chain
+            continue
+        for index, part in zip(chain, parts):
+            results[index] = part
+    for index, message in zip(alone, translate([texts[index] for index in alone], tokenizer, model, names, target)):
+        results[index] = message
+    return results
 
 
 # ---------------------------------------------------------------- lettering
@@ -564,7 +731,7 @@ def erase_on_art(pixels, gray, block):
         pixels[area] = cv2.inpaint(pixels[area], mask, 3, cv2.INPAINT_TELEA)
 
 
-def translate_page(image, reader, words, tokenizer, model, font_path, names=()):
+def translate_page(image, reader, words, tokenizer, model, font_path, names=(), target=''):
     pixels = np.array(image.convert('RGB'))
     gray = cv2.cvtColor(pixels, cv2.COLOR_RGB2GRAY)
     borders = panel_lines(gray)
@@ -576,13 +743,16 @@ def translate_page(image, reader, words, tokenizer, model, font_path, names=()):
         area = balloon(gray, block)
         if worth_translating(block, text, words, area is not None):
             found.append((block, text, upper, area))
+    areas = [(min(line[0][0] for line in row[0]), min(line[0][1] for line in row[0]),
+              max(line[0][2] for line in row[0]), max(line[0][3] for line in row[0])) for row in found]
     placed, missed = [], 0
     # Neighboring balloons may touch, so each keeps clear of the others' text.
     owner = np.zeros(gray.shape, np.int32)
     for number, (block, *_rest) in enumerate(found, 1):
         for l, t, r, b in (line[0] for line in block):
             owner[max(0, t):b, max(0, l):r] = number
-    for number, ((block, text, upper, area), message) in enumerate(zip(found, translate([row[1] for row in found], tokenizer, model, names)), 1):
+    for number, ((block, text, upper, area), message) in enumerate(zip(found, translate_balloons(
+            areas, [row[1] for row in found], tokenizer, model, names, target)), 1):
         if not message:
             missed += 1
             continue
@@ -659,7 +829,7 @@ def run(target, options):
         font_path = str(ROOT / 'lettering.ttf')
     for path in sorted(Path.cwd().glob('*.input')):
         with Image.open(path) as image:
-            result, count, missed = translate_page(image, reader, words, tokenizer, model, font_path, names)
+            result, count, missed = translate_page(image, reader, words, tokenizer, model, font_path, names, target)
         if count:
             result.save(path.with_suffix('.png'), compress_level=2)
         print(json.dumps([path.stem, count, missed]), flush=True)

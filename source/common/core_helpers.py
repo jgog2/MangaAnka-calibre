@@ -16,6 +16,12 @@ def choose_preferred_title(title_rows, preferred='en'):
     for row in title_rows:
         if row['language'] == preferred:
             return row['title']
+    # Spanish readers can use a Latin American title and the reverse; romanized titles are not a dialect.
+    base = str(preferred).split('-')[0]
+    for row in title_rows:
+        code = str(row['language'])
+        if base != 'en' and code.split('-')[0] == base and not code.endswith('-ro'):
+            return row['title']
     for row in title_rows:
         if row['language'] == 'en':
             return row['title']

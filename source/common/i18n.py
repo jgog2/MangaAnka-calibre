@@ -25,6 +25,10 @@ def configure(choice):
     _active = resolve_language(choice, QLocale.system().uiLanguages())
 
 
+def interface_language():
+    return _active
+
+
 def tr(text, language=None):
     locale = language or _active
     translations = _STRINGS.get(text)
@@ -866,7 +870,6 @@ _STRINGS = {
     "Offline translation failed.": ("Échec de la traduction hors ligne.", "Offline-Übersetzung fehlgeschlagen.", "Falló la traducción sin conexión."),
     "Translated {} of {} pages": ("{} pages traduites sur {}", "{} von {} Seiten übersetzt", "{} de {} páginas traducidas"),
     "Set up translator ({} MB download)": ("Installer le traducteur ({} Mo)", "Übersetzer einrichten ({} MB Download)", "Configurar traductor (descarga de {} MB)"),
-    "Names to keep": ("Noms à conserver", "Namen beibehalten", "Nombres que conservar"),
     "Characters, places and attacks to leave untranslated. Separate them with commas.": ("Personnages, lieux et attaques à ne pas traduire. Séparez-les par des virgules.", "Figuren, Orte und Attacken, die nicht übersetzt werden. Mit Kommas trennen.", "Personajes, lugares y ataques que no se traducen. Sepáralos con comas."),
     "Find names": ("Chercher les noms", "Namen suchen", "Buscar nombres"),
     "Looks up this series on AniList. Only the title is sent.": ("Recherche cette série sur AniList. Seul le titre est envoyé.", "Sucht diese Serie auf AniList. Nur der Titel wird gesendet.", "Busca esta serie en AniList. Solo se envía el título."),
@@ -880,7 +883,6 @@ _STRINGS = {
     "That font could not be opened.": ("Impossible d’ouvrir cette police.", "Diese Schriftart konnte nicht geöffnet werden.", "No se pudo abrir esa fuente."),
     "Translates English pages on this computer. Free, with no account.": ("Traduit les pages en anglais sur cet ordinateur. Gratuit, sans compte.", "Übersetzt englische Seiten auf diesem Computer. Kostenlos, ohne Konto.", "Traduce páginas en inglés en este equipo. Gratis y sin cuenta."),
     "One-time setup. Afterwards it works without internet.": ("Installation unique. Fonctionne ensuite sans internet.", "Einmalige Einrichtung. Danach ohne Internet nutzbar.", "Configuración única. Después funciona sin internet."),
-    "Machine translation. Check the preview, since mistakes are likely.": ("Traduction automatique. Vérifiez l’aperçu, des erreurs sont probables.", "Maschinelle Übersetzung. Bitte Vorschau prüfen, Fehler sind wahrscheinlich.", "Traducción automática. Revisa la vista previa, puede haber errores."),
     "The translator is not available for this computer.": ("Le traducteur n’est pas disponible pour cet ordinateur.", "Der Übersetzer ist für diesen Computer nicht verfügbar.", "El traductor no está disponible para este equipo."),
     "Set up the translator or turn it off to continue.": ("Installez le traducteur ou désactivez-le pour continuer.", "Richte den Übersetzer ein oder schalte ihn aus, um fortzufahren.", "Configura el traductor o desactívalo para continuar."),
     "Cancel setup": ("Annuler l’installation", "Einrichtung abbrechen", "Cancelar configuración"),
@@ -890,5 +892,11 @@ _STRINGS = {
     "Downloading text recognition…": ("Téléchargement de la reconnaissance de texte…", "Texterkennung wird geladen…", "Descargando reconocimiento de texto…"),
     "Installing the translator…": ("Installation du traducteur…", "Übersetzer wird installiert…", "Instalando el traductor…"),
     "Downloading the language…": ("Téléchargement de la langue…", "Sprache wird geladen…", "Descargando el idioma…"),
+    "Also searching for “{}”…": ("Recherche aussi « {} »…", "Suche auch nach „{}“…", "Buscando también «{}»…"),
+    "Japanese (Romanized)": ("Japonais (romanisé)", "Japanisch (Umschrift)", "Japonés (romanizado)"),
+    "Advanced options": ("Options avancées", "Erweiterte Optionen", "Opciones avanzadas"),
+    "Offline translation (Experimental)": ("Traduction hors ligne (expérimental)", "Offline-Übersetzung (experimentell)", "Traducción sin conexión (experimental)"),
+    "Do not translate": ("Ne pas traduire", "Nicht übersetzen", "No traducir"),
+    "Experimental machine translation. Check the preview, since mistakes are likely.": ("Traduction automatique expérimentale. Vérifiez l’aperçu, car des erreurs sont probables.", "Experimentelle maschinelle Übersetzung. Prüfe die Vorschau, da Fehler wahrscheinlich sind.", "Traducción automática experimental. Revisa la vista previa, ya que es probable que haya errores."),
     "Finishing…": ("Finalisation…", "Wird abgeschlossen…", "Finalizando…"),
 }

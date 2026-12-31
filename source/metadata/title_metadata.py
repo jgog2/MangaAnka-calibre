@@ -11,6 +11,15 @@ LANGUAGE_LABELS = {
     'ja': 'Japanese',
     'ja-jp': 'Japanese',
     'ja_jp': 'Japanese',
+    'ko': 'Korean', 'ko-ro': 'Korean (Romanized)', 'zh': 'Chinese (Simplified)',
+    'zh-hk': 'Chinese (Traditional)', 'zh-ro': 'Chinese (Romanized)',
+    'es': 'Spanish', 'es-la': 'Spanish (Latin America)', 'fr': 'French', 'de': 'German',
+    'it': 'Italian', 'pt': 'Portuguese', 'pt-br': 'Portuguese (Brazil)', 'ru': 'Russian',
+    'pl': 'Polish', 'uk': 'Ukrainian', 'cs': 'Czech', 'hu': 'Hungarian', 'ro': 'Romanian',
+    'nl': 'Dutch', 'sv': 'Swedish', 'da': 'Danish', 'no': 'Norwegian', 'fi': 'Finnish',
+    'tr': 'Turkish', 'el': 'Greek', 'ar': 'Arabic', 'he': 'Hebrew', 'fa': 'Persian',
+    'hi': 'Hindi', 'id': 'Indonesian', 'ms': 'Malay', 'vi': 'Vietnamese', 'th': 'Thai',
+    'tl': 'Tagalog', 'ca': 'Catalan', 'bg': 'Bulgarian', 'sr': 'Serbian', 'hr': 'Croatian',
 }
 
 

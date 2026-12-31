@@ -3,7 +3,9 @@
 ## 1.1.0 (unreleased)
 
 ### Added
-- Offline translation of English pages into French, German or Spanish, with a live preview. Character names are looked up on AniList and left untranslated. One-time setup inside MangaAnkā, free and without an account.
+- Search by a manga's Spanish, French, German or other local title. English-only sources are searched again by the English title. With a non-English interface, search results show the local title when one is known.
+- Alternate Titles names more languages instead of listing them as Unknown.
+- Experimental offline translation of English pages into French, German or Spanish, with a live preview. Character names are looked up on AniList and left untranslated. One-time setup inside MangaAnkā, free and without an account.
 - Optional KaliScans search, series links and chapter downloads with the 18+ preference enabled.
 - Split long strips in Book Customization for vertically scrolling comics.
 - A Ko-fi support button beside Settings.

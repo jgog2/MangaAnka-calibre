@@ -10,6 +10,7 @@ from calibre_plugins.manganana.discovery.canonical_identity import (
     edition_identity,
     group_canonical_results,
     normalize_identity_text,
+    fold_accents,
 )
 from calibre_plugins.manganana.discovery.enrichment_model import EditionClass
 
@@ -222,7 +223,7 @@ class RankedProviderResult:
 
 
 def query_intent(query):
-    normalized = normalize_identity_text(query)
+    normalized = fold_accents(normalize_identity_text(query))
     tokens = tuple(normalized.split())
     token_set = set(tokens)
     has_color = bool(token_set & _COLOR_TOKENS)
@@ -289,7 +290,7 @@ def _titles(result):
         if isinstance(values, str):
             values = (values,)
         for value in values:
-            normalized = normalize_identity_text(value)
+            normalized = fold_accents(normalize_identity_text(value))
             if normalized and normalized not in seen:
                 seen.add(normalized)
                 rows.append((kind, str(value), normalized))
