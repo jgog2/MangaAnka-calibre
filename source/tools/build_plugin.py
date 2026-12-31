@@ -165,7 +165,7 @@ IMAGE_FILES = (
     "images/favicon_atsu_moe_32x32.png",
     "images/tabler-book.svg",
 )
-OUTPUT_NAME = "MangaAnka-v1.2.0.zip"
+OUTPUT_NAME = "MangaAnka-v1.1.0.zip"
 NATIVE_FILES = ("native/windows-x86_64/manganana_dither_abi1.dll",)
 COVER_FILES = tuple('assets/covers/' + name for name in (
     'background.png', 'anchor.png', 'stamp.png', 'BebasNeue-Regular.ttf', 'OFL.txt'))

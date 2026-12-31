@@ -21,9 +21,9 @@ class VersionInfoTests(unittest.TestCase):
         self.assertEqual(ast.literal_eval(minimum), (9, 13, 0))
 
     def test_current_version_has_no_codename(self):
-        self.assertEqual(SEMANTIC_VERSION, "1.2.0")
-        self.assertEqual(DISPLAY_VERSION, "MangaNana 1.2.0")
-        self.assertEqual(SHORT_VERSION_LABEL, "v1.2.0")
+        self.assertEqual(SEMANTIC_VERSION, "1.1.0")
+        self.assertEqual(DISPLAY_VERSION, "MangaNana 1.1.0")
+        self.assertEqual(SHORT_VERSION_LABEL, "v1.1.0")
 
     def test_main_header_uses_unclipped_central_short_label(self):
         main_source = (Path(__file__).resolve().parents[1] / 'presentation/mangaanka_widgets.py').read_text(encoding="utf-8")
@@ -31,11 +31,11 @@ class VersionInfoTests(unittest.TestCase):
         self.assertNotIn("ver.setFixedWidth(105)", main_source)
 
     def test_calibre_tuple_remains_numeric(self):
-        self.assertEqual(CALIBRE_VERSION, (1, 2, 0))
+        self.assertEqual(CALIBRE_VERSION, (1, 1, 0))
         self.assertTrue(all(isinstance(component, int) for component in CALIBRE_VERSION))
 
     def test_user_agent_uses_authoritative_semantic_version(self):
-        self.assertEqual(USER_AGENT, "MangaNana-Calibre/1.2.0")
+        self.assertEqual(USER_AGENT, "MangaNana-Calibre/1.1.0")
 
     def test_generated_build_identity_has_commit_but_no_timestamp(self):
         generated = build_info_source(REPOSITORY_ROOT)

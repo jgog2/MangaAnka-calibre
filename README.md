@@ -79,6 +79,8 @@ Use MangaDex, MangaPill, WeebCentral, MangaK, and Atsu, with identifiable source
 
 Heart a specific manga entry from a specific provider to save it for later. Return to your saved titles in the Bookmarks view without repeating a search.
 
+The mailbox beside Settings shows a blue dot when a bookmarked manga has new chapters. Bookmarks are checked about every 6 hours while MangaAnkā is open, or whenever you choose **Check now**. The first check only records the chapters that already exist.
+
 ## Formats and languages
 
 Save books as **CBZ, PDF or EPUB**, or as **AZW3 for Kindle (experimental)**. AZW3 output has not been checked on a physical Kindle, so [feedback is welcome](https://github.com/jgog2/MangaNana-calibre/issues).
