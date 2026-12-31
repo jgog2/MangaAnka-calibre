@@ -7,11 +7,11 @@
 </p>
 
 <p align="center">
-  Search multiple manga sources, download volumes or chapters, or prepare your own CBZ and PDF files. Preview the result and add finished books directly to your calibre library.
+  Search multiple manga sources, download volumes or chapters, or prepare your own CBZ, PDF and image-based EPUB files. Preview the result and add finished books directly to your calibre library.
 </p>
 
 <p align="center">
-  <a href="https://github.com/jgog2/MangaNana-calibre/releases/download/v1.0.0/MangaAnka-v1.0.0.zip">
+  <a href="https://github.com/jgog2/MangaNana-calibre/releases/download/v1.1.0/MangaAnka-v1.1.0.zip">
     <img src="https://img.shields.io/badge/Download-Plugin-66B7A8?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;labelColor=182825" alt="Download the calibre plugin">
   </a>
   <a href="#install">
@@ -79,15 +79,21 @@ Use MangaDex, MangaPill, WeebCentral, MangaK, and Atsu, with identifiable source
 
 Heart a specific manga entry from a specific provider to save it for later. Return to your saved titles in the Bookmarks view without repeating a search.
 
+## Formats and languages
+
+Save books as **CBZ, PDF or EPUB**, or as **AZW3 for Kindle (experimental)**. AZW3 output has not been checked on a physical Kindle, so [feedback is welcome](https://github.com/jgog2/MangaNana-calibre/issues).
+
+The interface is available in **English, French and German**. Reading language is a separate setting next to the search box. MangaDex offers many languages, depending on the title; the other sources are English only.
+
 ## Install
 
-Download **[MangaAnka-v1.0.0.zip](https://github.com/jgog2/MangaNana-calibre/releases/download/v1.0.0/MangaAnka-v1.0.0.zip)** for Calibre 9.13 or newer. Use the plugin ZIP rather than either source-code archive. In calibre, open **Preferences → Plugins → Load plugin from file**, select the ZIP, and restart calibre if prompted. **Do not extract the plugin ZIP.**
+Download **[MangaAnka-v1.1.0.zip](https://github.com/jgog2/MangaNana-calibre/releases/download/v1.1.0/MangaAnka-v1.1.0.zip)** for Calibre 9.13 or newer. Use the plugin ZIP rather than either source-code archive. In calibre, open **Preferences → Plugins → Load plugin from file**, select the ZIP, and restart calibre if prompted. **Do not extract the plugin ZIP.**
 
 MangaAnkā runs as a calibre plugin. Online access and available material depend on each provider. Some metadata integrations, including Google Books, are optional.
 
 ## Compatibility and feedback
 
-MangaAnkā 1.0.0 — The World requires **Calibre 9.13 or newer**. Windows testing uses Calibre 9.13.0; Linux/macOS remain unqualified. Older Calibre versions are not supported by this release. See [COMPATIBILITY.md](source/COMPATIBILITY.md) for version, resource-growth and upgrade limitations. For problems, open a [GitHub issue](https://github.com/jgog2/MangaNana-calibre/issues) and include your calibre version, operating system, steps to reproduce, and relevant Activity Log output.
+MangaAnkā 1.1.0 requires **Calibre 9.13 or newer**. Windows testing uses Calibre 9.13.0; Linux/macOS remain unqualified. Older Calibre versions are not supported by this release. See [COMPATIBILITY.md](source/COMPATIBILITY.md) for version, resource-growth and upgrade limitations. For problems, open a [GitHub issue](https://github.com/jgog2/MangaNana-calibre/issues) and include your calibre version, operating system, steps to reproduce, and relevant Activity Log output.
 
 ## License
 

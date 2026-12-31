@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1 (unreleased)
+## 1.1.0 (unreleased)
 
 ### Added
 - EPUB output and import for image-based manga EPUBs.
@@ -10,6 +10,7 @@
 - Separate settings for reading, title and interface language.
 
 ### Changed
+- Releases no longer have codenames.
 - A title without your reading language now asks you to choose one instead of switching silently.
 - Results that do not offer your reading language are hidden unless you turn on Show all. Bookmarks always stay visible.
 

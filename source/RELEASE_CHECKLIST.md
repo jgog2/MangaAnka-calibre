@@ -6,7 +6,7 @@ This is a future publication checklist, not authorization to release this snapsh
 
 - Identify exact source bytes, dirty/untracked files, Build ID and qualified installable SHA-256. Do not reconstruct a tested dirty runtime from HEAD alone.
 - Review outstanding crash, responsiveness, output/accounting, upgrade and licensing risks. Resolve blockers explicitly; record unknown coverage.
-- Confirm owner-approved stable semantic version, Calibre tuple, codename, supported platform/minimum-version policy and release notes. This candidate identifies as `1.0.0 — The World`; version naming does not waive outstanding compatibility or resource findings.
+- Confirm owner-approved stable semantic version, Calibre tuple, supported platform/minimum-version policy and release notes. This candidate identifies as `1.1.0`; version naming does not waive outstanding compatibility or resource findings.
 - Confirm plugin/storage names remain compatible. Decide how old MangaNana library tags and bibliographic-only books are handled; test a synthetic and copied-profile upgrade before promising migration.
 
 ## Validate source and package
@@ -24,8 +24,8 @@ This is a future publication checklist, not authorization to release this snapsh
 ## Updater and assets
 
 - Verify updater repository/channel and controlled newer/equal/older/dev versions, errors/rate limits, Later/ignore/manual checking and busy-workflow install gating.
-- Name exactly one eligible official installable asset, e.g. `MangaAnka-v1.0.0.zip`; do not include `test`, `dev`, `beta`, `alpha` or `source` in that stable plugin asset name. The updater accepts only stable tags and a unique eligible ZIP.
-- Name the contributor archive `MangaAnka-v1.0.0-GitHub-Source.zip`; keep it distinct from the plugin. GitHub automatic source snapshots are not the curated source artifact.
+- Name exactly one eligible official installable asset, e.g. `MangaAnka-v1.1.0.zip`; do not include `test`, `dev`, `beta`, `alpha` or `source` in that stable plugin asset name. The updater accepts only stable tags and a unique eligible ZIP.
+- Name the contributor archive `MangaAnka-v1.1.0-GitHub-Source.zip`; keep it distinct from the plugin. GitHub automatic source snapshots are not the curated source artifact.
 - Record SHA-256 for both archives, contents, build/toolchain versions, final validation logs and release notes. Rebuild/retest affected cases after any change.
 
 ## Publication — owner approval required

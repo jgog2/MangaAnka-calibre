@@ -14,7 +14,7 @@ Enter this `source` directory and run:
 python tools/build_plugin.py
 ```
 
-Output is `../builds/MangaAnka-v1.0.0.zip`. The repository-root builds/ directory is separate from the source subtree and ignored by Git. Choose a fresh filename without editing the builder:
+Output is `../builds/MangaAnka-v1.1.0.zip`. The repository-root builds/ directory is separate from the source subtree and ignored by Git. Choose a fresh filename without editing the builder:
 
 ```text
 python -c "from tools.build_plugin import build_plugin; print(build_plugin('MangaAnka-local-validation.zip'))"

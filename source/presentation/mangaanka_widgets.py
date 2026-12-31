@@ -10,7 +10,7 @@ from qt.core import (QCheckBox, QComboBox, QColor, QFrame, QGridLayout, QHBoxLay
                      QApplication, QObject, QEvent, QAbstractScrollArea, QAbstractSpinBox, QSlider,
                      QSize, QWheelEvent, pyqtSignal)
 
-from calibre_plugins.manganana.version_info import SEMANTIC_VERSION, CODENAME
+from calibre_plugins.manganana.version_info import SHORT_VERSION_LABEL
 from calibre_plugins.manganana.presentation.mangaanka_theme import (
     BRIGHT_SEAFOAM,
     DEEP_OCEAN,
@@ -165,7 +165,7 @@ class MangaAnkaHeader(QFrame):
         text.addWidget(self.name_label); text.addWidget(self.subtitle)
         brand_row.addLayout(text)
         self.stepper = WorkflowStepper()
-        self.version = QLabel(f'v{SEMANTIC_VERSION}\n{CODENAME}')
+        self.version = QLabel(SHORT_VERSION_LABEL)
         self.version.setObjectName('ankaVersion')
         self.version.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.grid.addWidget(self.brand, 0, 0, Qt.AlignmentFlag.AlignLeft)
