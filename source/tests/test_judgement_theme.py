@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 
 from calibre_plugins.manganana.presentation import mangaanka_theme as theme
+from tests.source_text import untranslated
 from tools.build_plugin import files_to_package, syntax_check
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +45,7 @@ class JudgementThemeTests(unittest.TestCase):
     def test_shared_shell_does_not_own_workflow_transitions(self):
         widgets = (ROOT/'presentation/mangaanka_widgets.py').read_text(encoding='utf-8')
         self.assertIn("setAccessibleName('MangaAnkā')", widgets)
-        self.assertIn("QLabel('From jgog')", widgets)
+        self.assertIn("QLabel('From jgog')", untranslated(widgets))
         self.assertNotIn('mangaanka-calibre-icon', widgets)
         self.assertIn('stage_requested.emit(stage)', widgets)
         self.assertNotIn('workflow_state', widgets)

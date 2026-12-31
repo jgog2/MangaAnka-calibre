@@ -95,7 +95,8 @@ class VirtualLibraryTests(unittest.TestCase):
         message = Mock(return_value=box); message.Icon.Question = 1
         message.ButtonRole.AcceptRole = 1; message.ButtonRole.RejectRole = 2
         checkbox = Mock(); checkbox.isChecked.return_value = False
-        ns = dict(QMessageBox=message,QCheckBox=Mock(return_value=checkbox),VL_NAME='MangaAnkā',VL_TAG='MangaAnkā',prefs={'ask_virtual_library':True})
+        from calibre_plugins.manganana.common.i18n import tr
+        ns = dict(tr=tr,QMessageBox=message,QCheckBox=Mock(return_value=checkbox),VL_NAME='MangaAnkā',VL_TAG='MangaAnkā',prefs={'ask_virtual_library':True})
         exec(compile(ast.Module(body=[method],type_ignores=[]),'app/main.py','exec'),ns)
         old = {'MangaNana':'tags:="MangaNana"','Other':'tags:="Other"'}
         db = Mock(); db.pref.return_value = old

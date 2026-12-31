@@ -5,7 +5,8 @@ import textwrap
 import unittest
 
 
-MAIN = (Path(__file__).resolve().parent.parent / 'app/main.py').read_text(encoding='utf-8')
+from tests.source_text import untranslated
+MAIN = untranslated((Path(__file__).resolve().parent.parent / 'app/main.py').read_text(encoding='utf-8'))
 
 
 class LoadingFeedbackContractTests(unittest.TestCase):

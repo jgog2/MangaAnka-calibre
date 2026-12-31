@@ -97,7 +97,8 @@ def production_namespace():
                           '_landscape_safe_area', '_kobo_landscape_canvas', '_landscape_canvas_for_single',
                           '_fit_page_to_slot', '_paired_canvas', '_spread_with_margin', 'build_landscape_pages', '_validate_cbz_output',
                           'output_page_jobs', 'output_job_size', 'load_page_record', 'render_output_page')
-    ns.update(ArtworkResolver=ArtworkResolver, monochrome=monochrome, invert_composed=invert_composed, replace=replace, QThread=Thread, pyqtSignal=Signal, time=time, os=os, ProcessingSettings=ProcessingSettings,
+    from calibre_plugins.manganana.common.i18n import tr
+    ns.update(tr=tr, ArtworkResolver=ArtworkResolver, monochrome=monochrome, invert_composed=invert_composed, replace=replace, QThread=Thread, pyqtSignal=Signal, time=time, os=os, ProcessingSettings=ProcessingSettings,
               framing_rectangle=framing_rectangle, portrait_framing=portrait_framing, framing_label=framing_label,
               native_dithering=native_dithering,final_workers=final_workers,ordered_render=ordered_render,
               render_cover=render_cover, write_book=write_book, validate_pdf=validate_pdf,

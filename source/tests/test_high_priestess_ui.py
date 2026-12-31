@@ -3,7 +3,8 @@ import unittest
 
 
 ROOT=Path(__file__).resolve().parents[1]
-MAIN=ROOT.joinpath('app/main.py').read_text(encoding='utf-8')
+from tests.source_text import untranslated
+MAIN=untranslated(ROOT.joinpath('app/main.py').read_text(encoding='utf-8'))
 WIDGETS=ROOT.joinpath('presentation/mangaanka_widgets.py').read_text(encoding='utf-8')
 PLUGIN=ROOT.joinpath('__init__.py').read_text(encoding='utf-8')
 

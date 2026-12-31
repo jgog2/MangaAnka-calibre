@@ -18,7 +18,8 @@ def handlers():
     dialog=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='MangaNanaDialog')
     names=('_preview_sample_target','_apply_volume_plan_data','_on_reference_lookup_ready')
     methods=[n for n in dialog.body if isinstance(n,ast.FunctionDef) and n.name in names]
-    ns={'selected_unified_volume_groups':selected_unified_volume_groups,
+    from calibre_plugins.manganana.common.i18n import tr
+    ns={'tr':tr,'selected_unified_volume_groups':selected_unified_volume_groups,
         'QTimer':SimpleNamespace(singleShot=lambda *a:None)}
     exec(compile(ast.Module(body=methods,type_ignores=[]),'app/main.py','exec'),ns)
     return ns

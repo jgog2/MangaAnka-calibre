@@ -43,7 +43,7 @@ class ImportWorkflowMixin:
         self.import_panel.setStyleSheet('QWidget#importPanel {background:transparent;border:0;}')
         layout = QVBoxLayout(self.import_panel)
         layout.addWidget(self.heading('Import'))
-        note = QLabel(tr('Browse local CBZ, PDF or image-based EPUB files. Each selected file becomes its own book.\nPDF pages are imported at 300 DPI.')); note.setWordWrap(True)
+        note = QLabel(tr('Browse local CBZ, PDF or image-based EPUB files. Each selected file becomes its own book.\nPDF pages are imported at 300 DPI.')); note.setObjectName('importIntro'); note.setWordWrap(True)
         layout.addWidget(note)
         actions = QHBoxLayout()
         self.import_browse_btn = QPushButton(tr('Browse CBZ / PDF / EPUB…'))

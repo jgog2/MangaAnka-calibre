@@ -7,7 +7,8 @@ from tools.build_plugin import files_to_package
 
 
 ROOT = Path(__file__).resolve().parent.parent
-MAIN = (ROOT / 'app/main.py').read_text(encoding='utf-8')
+from tests.source_text import untranslated
+MAIN = untranslated((ROOT / 'app/main.py').read_text(encoding='utf-8'))
 CONFIG = (ROOT / 'app/settings/config.py').read_text(encoding='utf-8')
 
 

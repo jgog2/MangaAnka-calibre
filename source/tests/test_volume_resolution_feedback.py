@@ -114,7 +114,8 @@ class VolumeResolutionPresentationTests(unittest.TestCase):
             workflow_state=SimpleNamespace(apply_inventory=lambda *a:None),
             _append_volume_resolution_row=lambda *a:rows.append(a),
             _update_workflow_actions=lambda:None)
-        namespace={};exec(compile(pending,'pending-volume-controller','exec'),namespace)
+        from calibre_plugins.manganana.common.i18n import tr
+        namespace={'tr':tr};exec(compile(pending,'pending-volume-controller','exec'),namespace)
         namespace['_show_pending_volume_resolution'](owner)
         self.assertFalse(owner.selected_inventory_summary.visible)
         self.assertEqual('',owner.selected_inventory_summary.text)

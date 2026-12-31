@@ -656,7 +656,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         log_layout.addWidget(d.log)
         log_actions=QHBoxLayout()
         for title,callback in (('Copy Log',d.copy_log),('Save Log',d.save_log)):
-            button=QPushButton(title);button.clicked.connect(callback);log_actions.addWidget(button)
+            button=QPushButton(tr(title));button.clicked.connect(callback);log_actions.addWidget(button)
         log_layout.addLayout(log_actions)
         d.log.setMaximumHeight(16777215); d.log.show()
         self.log_popup.resize(850,360)
@@ -1072,7 +1072,7 @@ QPushButton:disabled {color:#73818a;}''');actions.addWidget(button)
     def empty_state(self,md):
         d=self.d;selected=bool(md)
         if not selected:
-            d.selected_title.setText('Search')
+            d.selected_title.setText(tr('Search'))
         else:
             title=str(md.get('title') or 'Untitled')
             d.selected_title.setToolTip(title);d.selected_title.setWordWrap(False)

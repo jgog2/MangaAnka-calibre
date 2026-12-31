@@ -3994,7 +3994,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if self._closing or self.workflow_state.stage != 'book_customization':
             return
         self._processing_pending = True
-        self.live_preview_status.setText(f'Rendering full-quality Output Page {self._detail_page}…' if self._detail_page else 'Updating overview preview…')
+        self.live_preview_status.setText(tr('Rendering full-quality Output Page {}…').format(self._detail_page) if self._detail_page else tr('Updating overview preview…'))
         if self._detail_viewer is not None:
             image = self._detail_viewer.surface.image
             size = getattr(self._detail_viewer, '_actual_size', (image.width(), image.height()) if image is not None else (0,0))
@@ -4068,9 +4068,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._update_live_preview_action()
         active_emulation = bool(data.get('emulation_metadata'))
         if self._detail_page:
-            self.live_preview_status.setText('Inspect at 100% Device Pixels; Back returns to Overview.'
+            self.live_preview_status.setText(tr('Inspect at 100% Device Pixels; Back returns to Overview.')
                                              if active_emulation else
-                                             'Inspect at 100% for actual pixels; Back returns to Overview.')
+                                             tr('Inspect at 100% for actual pixels; Back returns to Overview.'))
         elif self._screen_emulation_id != NONE_PROFILE_ID:
             self.live_preview_status.setText(
                 tr('Kobo Libra Colour is selected; simulation appears in single-page Detail Preview.'))
@@ -5579,14 +5579,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             f'{self.page_layout.currentText()} • {self.reading_direction.currentText()}')
         sections['Page Framing'].summary.set_summary(
             f'{self.framing_preset.currentText()} • {self.page_framing_status.text()}' +
-            (f' • Gutter {self.page_gutter.value()} px' if self.page_layout.currentData() == 'paired_landscape' else ''))
+            (' • ' + tr('Gutter') + f' {self.page_gutter.value()} px' if self.page_layout.currentData() == 'paired_landscape' else ''))
         sections['Image Adjustments'].summary.set_summary(' • '.join(
-            f'{name.title()} {slider.value()/100:.2f}' if name == 'gamma' else f'{name.title()} {slider.value()}%'
+            f'{tr(name.title())} {slider.value()/100:.2f}' if name == 'gamma' else f'{tr(name.title())} {slider.value()}%'
             for name, (slider, _label) in self._processing_controls.items()))
         sections['Tone & Color'].summary.set_summary(
-            tr('Grayscale {} • Dark Page Inversion {}').format('On' if self.grayscale_on.isChecked() else 'Off', 'On' if self.dark_mode_on.isChecked() else 'Off'))
+            tr('Grayscale {} • Dark Page Inversion {}').format(tr('On') if self.grayscale_on.isChecked() else tr('Off'), tr('On') if self.dark_mode_on.isChecked() else tr('Off')))
         sections['Output Quality'].summary.set_summary(
-            tr('{} depth • Dithering {}').format(self.output_depth.currentText(), self.dithering.currentText() if self.output_depth.currentData() else 'Off'))
+            tr('{} depth • Dithering {}').format(self.output_depth.currentText(), self.dithering.currentText() if self.output_depth.currentData() else tr('Off')))
 
     def _set_stage(self, stage):
         self.workflow_state.go_to(stage)
@@ -5680,7 +5680,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.workflow_hint.setText(tr('Book Customization restored. Finalization will rebuild only after Next.'))
         elif self.workflow_state.stage == 'book_customization':
             self._set_stage('choose_manga')
-            self.workflow_hint.setText('Imported books and selections preserved.' if self.workflow_mode == 'import' else 'Search results, provider selection, and inventory choices preserved.')
+            self.workflow_hint.setText(tr('Imported books and selections preserved.') if self.workflow_mode == 'import' else tr('Search results, provider selection, and inventory choices preserved.'))
 
     def _clear_active_provider_selection(self, message='No manga selected'):
         self._suspended_provider_record=None
@@ -7235,9 +7235,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                         'volume output is not supported yet; using the primary source only.'
                     )
             language_name=language_label(selected.language)
-            status=f'Using {selected.source_name} — best available {language_name} inventory'
+            status=tr('Using {} — best available {} inventory').format(selected.source_name, tr(language_name))
             if fallback_blocked:
-                status += ' (compatible chapter gaps need Chapter mode)'
+                status += ' ' + tr('(compatible chapter gaps need Chapter mode)')
             self.workflow_hint.setText(status)
             self.add_log(status+f'. {decision.reason}')
             self._begin_search_result(selected.result)
@@ -7245,7 +7245,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if decision.error:
             if self.workflow_mode == 'volume':
                 language_name=language_label(reading_language())
-                message=f'No usable {language_name} volumes are currently available from the enabled sources.'
+                message=tr('No usable {} volumes are currently available from the enabled sources.').format(tr(language_name))
                 self.workflow_hint.setText(message)
                 self.add_log(tr('Volume mode unavailable for this series with the enabled sources.'))
                 for inventory in decision.inventories:
@@ -8802,7 +8802,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.download_btn.setEnabled(False)
             self._set_action_role(self.preview_btn,'primaryAction')
             if self.workflow_mode not in ('volume','chapter'):
-                self.preview_btn.setEnabled(False); self.workflow_hint.setText('Choose Volumes, Chapters, or Import to begin.')
+                self.preview_btn.setEnabled(False); self.workflow_hint.setText(tr('Choose Volumes, Chapters, or Import to begin.'))
             elif not self.loaded_metadata:
                 self.preview_btn.setEnabled(False); self.workflow_hint.setText(tr('Search for and select a manga.'))
             elif self._volume_resolution_pending():
@@ -8843,7 +8843,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if finalization_current:
             self.download_btn.setEnabled(selected_downloads > 0)
             self._set_action_role(self.download_btn, 'primaryAction' if selected_downloads > 0 else 'tertiaryAction')
-            self.workflow_hint.setText('' if selected_downloads > 0 else 'Nothing is selected for download.')
+            self.workflow_hint.setText('' if selected_downloads > 0 else tr('Nothing is selected for download.'))
         else:
             self.download_btn.setEnabled(False)
             self._set_action_role(self.download_btn, 'tertiaryAction')
@@ -8943,7 +8943,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def _update_volume_selection_hint(self):
         if self.workflow_mode not in ('volume','chapter'):
-            self.range_hint.setText('Choose Volumes, Chapters, or Import to begin.')
+            self.range_hint.setText(tr('Choose Volumes, Chapters, or Import to begin.'))
             self.range_hint.setStyleSheet(text_style(11))
             if hasattr(self,'clear_volume_btn'):
                 self.select_all_btn.setEnabled(False); self.clear_volume_btn.setEnabled(False)
@@ -9996,7 +9996,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if self._detail_page is None and self._screen_emulation_id != NONE_PROFILE_ID:
                 self.live_preview_status.setText(tr('Kobo Libra Colour is selected; simulation appears in single-page Detail Preview.'))
             else:
-                self.live_preview_status.setText('Adjustments update this preview automatically. Refresh only when you want to reload the local sample.' if self.workflow_mode == 'import' else 'Adjustments update this preview automatically. Refresh only when you want to download the source sample again.')
+                self.live_preview_status.setText(tr('Adjustments update this preview automatically. Refresh only when you want to reload the local sample.') if self.workflow_mode == 'import' else tr('Adjustments update this preview automatically. Refresh only when you want to download the source sample again.'))
         else:
             self.pairing_preview_btn.setText(tr('Refresh Preview'))
             self.live_preview_status.setText(tr('Preparing a bounded reading-page preview…'))

@@ -36,7 +36,8 @@ class ExactInventoryCacheKeyTests(unittest.TestCase):
         source=(Path(__file__).resolve().parents[1]/'app/main.py').read_text(encoding='utf8')
         tree=ast.parse(source);method=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='_load_volume_plan')
         from calibre_plugins.manganana.discovery.search_resolution import session_plan_fresh
-        namespace={'session_plan_fresh':session_plan_fresh}
+        from calibre_plugins.manganana.common.i18n import tr
+        namespace={'session_plan_fresh':session_plan_fresh,'tr':tr}
         exec(compile(ast.Module(body=[method],type_ignores=[]),'app/main.py','exec'),namespace)
         applied=[]
         dialog=S(_closing=False,loaded_metadata={'uuid':'internal-api-id'},language=S(currentData=lambda:'en',currentText=lambda:'English'),

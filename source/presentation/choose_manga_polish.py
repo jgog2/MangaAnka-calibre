@@ -582,7 +582,7 @@ QPushButton#tertiaryAction {font-size:12px;}
             column.addStretch(1)
             self.import_empty_space=column.count()-1
         for label in self.d.import_panel.findChildren(QLabel):
-            if 'PDF pages are imported' in label.text():label.hide()
+            if label.objectName()=='importIntro':label.hide()
 
     def import_details(self):
         super().import_details()

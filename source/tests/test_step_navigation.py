@@ -12,7 +12,8 @@ ROOT=Path(__file__).resolve().parents[1]
 def method(name):
     tree=ast.parse((ROOT/'app/main.py').read_text(encoding='utf8'))
     fn=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name==name)
-    namespace={}
+    from calibre_plugins.manganana.common.i18n import tr
+    namespace={'tr':tr}
     exec(compile(ast.Module(body=[fn],type_ignores=[]),str(ROOT/'app/main.py'),'exec'),namespace)
     return namespace[name]
 
