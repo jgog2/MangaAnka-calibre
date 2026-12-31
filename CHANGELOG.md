@@ -3,7 +3,7 @@
 ## 1.1.0 (unreleased)
 
 ### Added
-- Offline translation of English pages into French, German or Spanish, with a live preview. One-time setup inside MangaAnkā, free and without an account.
+- Offline translation of English pages into French, German or Spanish, with a live preview. Character names are looked up on AniList and left untranslated. One-time setup inside MangaAnkā, free and without an account.
 - Optional KaliScans search, series links and chapter downloads with the 18+ preference enabled.
 - Split long strips in Book Customization for vertically scrolling comics.
 - A Ko-fi support button beside Settings.

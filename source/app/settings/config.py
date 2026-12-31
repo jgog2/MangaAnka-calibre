@@ -19,7 +19,7 @@ prefs.defaults['ui_language'] = 'system'
 prefs.defaults['duplicate_policy'] = 'skip'
 
 prefs.defaults['page_layout'] = 'original_pages'
-prefs.defaults['translation_names'] = ''
+prefs.defaults['translation_series_names'] = {}     # Series key -> {names, source}
 prefs.defaults['translation_font'] = ''
 prefs.defaults['reading_direction'] = 'rtl'
 

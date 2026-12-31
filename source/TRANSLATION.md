@@ -4,13 +4,13 @@
 
 ## Setup
 
-Choose a language and press **Set up translator**. This downloads about 255 to 340 MB once. Another language adds its own pack. Afterwards translation runs without internet, an account or a GPU. Supported on 64-bit Windows and Linux, and Apple Silicon Macs with macOS 14 or newer.
+Choose a language and press **Set up translator**. This downloads about 255 to 340 MB once. Another language adds its own pack. Afterwards translation runs without internet (finding character names is the one optional online step), an account or a GPU. Supported on 64-bit Windows and Linux, and Apple Silicon Macs with macOS 14 or newer.
 
 Everything goes into `plugins/MangaAnka-translator` in Calibre's configuration folder. Delete that folder to remove it. Calibre and any installed Python are not changed.
 
 ## Options
 
-- **Names to keep:** character names that are also ordinary words, such as Guts or Light.
+- **Names to keep:** characters, places and attacks that stay untranslated. MangaAnkā fills this in from AniList and saves it per series. You can edit the list. Only the series title or its AniList ID is sent, never pages. If online search details are turned off, use **Find names** instead.
 - **Lettering font:** the included font is Sriracha. You can choose a comic font you own.
 - **Show original in preview only:** compare pages without changing the export.
 
@@ -20,13 +20,14 @@ Everything goes into `plugins/MangaAnka-translator` in Calibre's configuration f
 
 1. PaddleOCR models find and read the text. Tall strips are read in overlapping tiles.
 2. Lines are joined into balloons, and missed spaces and split words are repaired.
-3. Argos Translate models translate one sentence at a time with CTranslate2.
-4. Letters are erased only inside the balloon. Captions drawn over artwork are repainted.
-5. Lettering keeps close to its original size. It may cross a balloon edge slightly and always has an outline.
+3. Names are protected. If a model rewords one, the sentence is translated again with a stand-in name that is then swapped back. A name such as Light is still translated in "turn on the light".
+4. Argos Translate models translate one sentence at a time with CTranslate2.
+5. Letters are erased only inside the balloon. Captions drawn over artwork are repainted.
+6. Lettering keeps close to its original size. It may cross a balloon edge slightly, but not a panel border or a neighboring balloon's text, and always has an outline.
 
 Sound effects, slanted lettering, page numbers, credits and lone names are left alone.
 
-`books/imaging/translator_setup.py` installs it. Direct downloads are pinned by SHA-256, packages by `assets/translator/requirements.txt`, and uv checks the Python build it fetches. `app/settings/translation_ui.py` holds the controls.
+`books/imaging/translator_setup.py` installs it. Direct downloads are pinned by SHA-256, packages by `assets/translator/requirements.txt`, and uv checks the Python build it fetches. `app/settings/translation_ui.py` holds the controls and `discovery/character_names.py` looks up names.
 
 ## Relationship to The;Speed
 

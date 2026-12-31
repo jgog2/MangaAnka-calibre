@@ -81,6 +81,7 @@ PYTHON_FILES = (
     'discovery/enrichment_matching.py',
     'discovery/enrichment_model.py',
     'discovery/enrichment_sources.py',
+    'discovery/character_names.py',
     'discovery/recent_searches_ui.py',
     'discovery/chapter_inbox_ui.py',
     'discovery/chapter_tracking.py',

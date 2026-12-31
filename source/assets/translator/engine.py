@@ -4,6 +4,7 @@ import json
 import math
 import re
 import sys
+import unicodedata
 
 import cv2
 import numpy as np
@@ -188,7 +189,125 @@ def repair(word, words):
     return best[1] if best else word
 
 
-def source_text(block, words, names=()):
+def fold(word):
+    """Compare names without accents, case or long-vowel spelling (Sousuke and Sosuke)."""
+    word = ''.join(c for c in unicodedata.normalize('NFKD', word) if not unicodedata.combining(c)).lower()
+    return re.sub('ou|oo', 'o', word.replace('uu', 'u'))
+
+
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        previous, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            previous, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, previous + (x != y))
+    return row[-1]
+
+
+class Names:
+    """Character names, held as single private characters so nothing can reword them."""
+    FIRST, LAST = 0xE100, 0xF8FF
+    MARK = '\ue100-\uf8ff'
+    # Names the models copy unchanged; they stand in for names the models try to translate.
+    STAND_INS = ('Kenji', 'Marcus', 'Tanaka', 'Oliver', 'Robert'), ('Thomas', 'Akira', 'Daniel', 'Victor', 'Martin')
+    TITLES = frozenset('captain commander general lord lady king queen prince princess mr mrs miss ms sir master '
+                       'doctor dr professor boss chief brother sister uncle aunt mister saint'.split())
+    HONORIFICS = frozenset('san kun chan sama sensei senpai dono'.split())
+    # An ordinary word follows these: "the light", "your guts", "I hope".
+    BEFORE = frozenset("a an the my your his her its our their this that these those some any no every each much more "
+                       "most enough such i you we they he she it dont don't let's lets can could would should will "
+                       "might must to not in on by of with very so too only".split())
+    # A verb or ordinary word precedes these at the start of a sentence: "Hope you…"
+    AFTER = frozenset('i you we they he she it the a an my your his her our their this that no one everyone'.split())
+
+    def __init__(self, names, words):
+        self.words, self.table, self.phrases, self.single = words, [], {}, {}
+        for name in names:
+            parts = [fold(part) for part in re.findall(r'[^\W\d_]+', name)]
+            if parts and parts not in (['a'], ['i']):
+                self.phrases.setdefault(parts[0], []).append((parts, name))
+                if len(parts) == 1:
+                    self.single[parts[0]] = name
+        for rows in self.phrases.values():
+            rows.sort(key=lambda row: -len(row[0]))
+
+    def ordinary(self, text, tokens, index):
+        """Whether this name is used as an everyday word here."""
+        token = tokens[index]
+        value = self.words.score.get(token[0].lower())
+        if value is None or value < -6.5:
+            return False
+        before = tokens[index - 1] if index else None
+        after = tokens[index + 1] if index + 1 < len(tokens) else None
+        lead = text[before[2] if before else 0:token[1]]
+        tail = text[token[2]:after[1] if after else len(text)]
+        starts = before is None or bool(re.search(r'[.!?,"]', lead))
+        ends = after is None or bool(re.search(r'[.!?,"]', tail))
+        previous = before[0].lower() if before and not starts else ''
+        following = after[0].lower() if after and not ends else ''
+        if previous in self.TITLES or following in self.HONORIFICS or (starts and ends):
+            return False
+        # "Guts' sword" and "Light's here", but not "the light's out".
+        if re.match(r"['’](?:s\b|\s|$)", text[token[2]:], re.I) and previous not in self.BEFORE:
+            return False
+        if previous == 'to' and ends:
+            return False                # "Thanks to Guts."
+        if value > -3.7:
+            return True                 # Will, may and law are nearly always ordinary.
+        return previous in self.BEFORE or (starts and following in self.AFTER)
+
+    def close(self, word):
+        """The name a misread word most likely was, such as Griith for Griffith."""
+        if len(word) < 5 or self.words.known(word):
+            return None
+        key = fold(word)
+        found = sorted((distance(key, name), name) for name in self.single
+                       if len(name) >= 5 and name[0] == key[0] and abs(len(name) - len(key)) < 3)
+        if found and found[0][0] <= (2 if len(found[0][1]) > 7 else 1) and (len(found) < 2 or found[1][0] > found[0][0]):
+            return self.single[found[0][1]]
+
+    def lock(self, text):
+        if not self.phrases:
+            return text
+        tokens = [(match[0], match.start(), match.end()) for match in re.finditer(r'[^\W\d_]+', text)]
+        output, position, index = '', 0, 0
+        while index < len(tokens):
+            word, start, end = tokens[index]
+            size, name = 1, None
+            if not text[max(0, start - 1):start] in ("'", '’'):         # Not the S of IT'S.
+                for parts, original in self.phrases.get(fold(word), ()):
+                    run = tokens[index:index + len(parts)]
+                    if [fold(row[0]) for row in run] == parts and all(
+                            re.fullmatch(r"[ .'’-]+", text[a[2]:b[1]]) for a, b in zip(run, run[1:])):
+                        if len(parts) > 1 or not self.ordinary(text, tokens, index):
+                            size, end = len(parts), run[-1][2]
+                            page = text[start:end]
+                            # Keep the page's own spelling when it differs, such as Sosuke.
+                            name = original if page.lower() == original.lower() else page.title()
+                            break
+                else:
+                    name = self.close(word)
+            if name and len(self.table) < self.LAST - self.FIRST:
+                if name not in self.table:
+                    self.table.append(name)
+                output += text[position:start] + chr(self.FIRST + self.table.index(name))
+                position = end
+            index += size
+        return output + text[position:]
+
+    def show(self, text):
+        return re.sub('[' + self.MARK + ']', lambda match: self.table[ord(match[0]) - self.FIRST], text)
+
+    def inside(self, text):
+        return list(dict.fromkeys(re.findall('[' + self.MARK + ']', text)))
+
+    @staticmethod
+    def kept(name, text):
+        flags = 0 if len(name) < 3 else re.I
+        return re.search(r'(?<!\w)' + re.escape(name) + r's?(?!\w)', text, flags)
+
+
+def source_text(block, words, names):
     text = ''
     for _box, line, _score in block:
         line = ' '.join(line.replace('’', "'").replace('…', '...').split())
@@ -196,28 +315,25 @@ def source_text(block, words, names=()):
             text = text[:-1] + line      # PRO- / TECTING
         else:
             text = (text + ' ' + line).strip()
-    protected = {name.upper() for name in names}
+    if 't' not in names.single:
+        text = re.sub(r"(?<![\w'’-])T(?= [A-Za-z])", 'I', text)       # A misread I.
+    text = names.lock(text)
     text = re.sub(r"(?i)\b([a-z]{3,}in)'(?![a-z])", lambda m: m[1] + ('G' if m[1].isupper() else 'g'), text)      # KILLIN' reads as KILLING.
-    text = re.sub(r"[A-Za-z']+", lambda match: match[0] if words.base(match[0]).upper() in protected
-                  else words.split(repair(match[0], words)), text)
+    text = re.sub(r"[A-Za-z']+", lambda match: words.split(repair(match[0], words)), text)
     upper = sum(c.isupper() for c in text) > .7 * max(1, sum(c.isalpha() for c in text))
     if upper:
         # Sentence models expect ordinary capitalization.
-        kept = {name.lower(): name for name in names}
-
         def natural(match):
             word = match[0]
             low = word.lower()
             base = CONTRACTION.sub('', low)
-            if base in kept:
-                return kept[base] + low[len(base):]
             if base == 'i':
                 return 'I' + low[1:]
             if len(base) > 2 and not words.known(low):
                 return low[0].upper() + low[1:]
             return low
         text = re.sub(r"[A-Za-z][A-Za-z']*", natural, text)
-        text = re.sub(r'(^\W*|[.!?]+["\']? +)([a-z])', lambda m: m[1] + m[2].upper(), text)
+        text = re.sub(r'(^[^\w' + names.MARK + r']*|[.!?]+["\']? +)([a-z])', lambda m: m[1] + m[2].upper(), text)
     return text, upper
 
 
@@ -227,13 +343,47 @@ def worth_translating(block, text, words, in_balloon):
         return False
     known = [part for part in letters if words.known(part)]
     score = float(np.mean([line[2] for line in block]))
-    if len(letters) == 1:
+    if len(letters) == 1 and not re.search('[' + Names.MARK + ']', text):
         # Lone words on the artwork are sound effects; lone unknown words are names or noise.
         return in_balloon and bool(known) and score > .8
     return score > .7 and len(known) >= .4 * len(letters)
 
 
-def translate(texts, tokenizer, model):
+def _models(parts, tokenizer, model):
+    if not parts:
+        return []
+    encoded = [tokenizer.encode(part[len(re.match(r'^[.\s]*', part)[0]):] or part, out_type=str) for part in parts]
+    results = model.translate_batch(encoded, beam_size=4, max_batch_size=16, no_repeat_ngram_size=4,
+                                    max_decoding_length=120)
+    # Joining pieces directly also handles markers missing from an older vocabulary.
+    return [' '.join(''.join(result.hypotheses[0]).replace('\u2581', ' ').replace('<unk>', '').split()) for result in results]
+
+
+def keep_names(parts, done, names, tokenizer, model):
+    """Translate again with a stand-in wherever a name was reworded or dropped."""
+    for stand_ins in names.STAND_INS:
+        again = []
+        for index, part in enumerate(parts):
+            inside = names.inside(part)[:len(stand_ins)]
+            lost = [mark for mark in inside if not names.kept(names.show(mark), done[index])]
+            if lost:
+                spare = [name for name in stand_ins if name not in names.show(part)]
+                again.append((index, inside, dict(zip(lost, spare))))
+        texts = []
+        for index, _inside, swap in again:
+            text = parts[index]
+            for mark, name in swap.items():
+                text = text.replace(mark, name)
+            texts.append(names.show(text))
+        for (index, inside, swap), result in zip(again, _models(texts, tokenizer, model)):
+            if all(names.kept(swap.get(mark) or names.show(mark), result) for mark in inside):
+                for mark, name in swap.items():
+                    result = re.sub(r'(?<!\w)' + name, lambda _match, mark=mark: names.show(mark), result)
+                done[index] = result
+    return done
+
+
+def translate(texts, tokenizer, model, names):
     """Translate sentence by sentence so short exclamations are not dropped."""
     inputs, spans = [], []
     for text in texts:
@@ -241,11 +391,7 @@ def translate(texts, tokenizer, model):
         spans.append((len(inputs), len(inputs) + len(parts)))
         inputs += parts
     lead = [re.match(r'^[.\s]*', part)[0].strip() for part in inputs]
-    encoded = [tokenizer.encode(part[len(re.match(r'^[.\s]*', part)[0]):] or part, out_type=str) for part in inputs]
-    results = model.translate_batch(encoded, beam_size=4, max_batch_size=16, no_repeat_ngram_size=4,
-                                    max_decoding_length=120) if inputs else []
-    # Joining pieces directly also handles markers missing from an older vocabulary.
-    done = [' '.join(''.join(result.hypotheses[0]).replace('\u2581', ' ').replace('<unk>', '').split()) for result in results]
+    done = keep_names(inputs, _models([names.show(part) for part in inputs], tokenizer, model), names, tokenizer, model)
     for start, end in spans:
         parts = done[start:end]
         message = ' '.join(mark + part for mark, part in zip(lead[start:end], parts)) if parts and all(parts) else ''
@@ -348,7 +494,18 @@ def fit(text, mask, middle, limit, font_path):
     return None
 
 
-def fit_balloon(text, mask, middle, size, font_path):
+def panel_lines(gray):
+    """Ruled panel borders: long, straight, thin dark lines."""
+    dark = cv2.dilate((gray < 110).astype(np.uint8), np.ones((3, 3), np.uint8))
+    thick = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((17, 17), np.uint8))
+    length = max(90, min(gray.shape) // 9)
+    lines = np.zeros_like(dark)
+    for kernel in (np.ones((length, 1), np.uint8), np.ones((1, length), np.uint8)):
+        lines |= cv2.morphologyEx(dark, cv2.MORPH_OPEN, kernel)
+    return (lines & ~cv2.dilate(thick, np.ones((3, 3), np.uint8)) & 1).astype(bool)
+
+
+def fit_balloon(text, mask, middle, size, font_path, limits=None, taken=None):
     """Keep the lettering close to its original size.
 
     Try inside the balloon first, then up to its edge, then slightly past it.
@@ -358,10 +515,18 @@ def fit_balloon(text, mask, middle, size, font_path):
     target = max(10, .92 * size)
     margin = max(2, round(size * .22))
     best = None
-    for tier in (-margin, 0, round(.45 * size), round(.9 * size)):
+    for tier in (-margin, 0, round(.45 * size), round(.9 * size), round(1.7 * size)):
+        if tier > size and best and best[0].size >= .75 * target:
+            break       # The widest step is only for text that would become tiny.
         kernel = np.ones((1 if tier > 0 else 2 * abs(tier) + 1, 2 * abs(tier) + 1), np.uint8)
         room = np.pad(mask, 1).astype(np.uint8)
         room = (cv2.erode if tier < 0 else cv2.dilate)(room, kernel)[1:-1, 1:-1].astype(bool)
+        if tier > 0 and limits is not None:
+            # Lettering may leave the balloon, but not the panel.
+            _count, pieces = cv2.connectedComponents((room & ~limits).astype(np.uint8), connectivity=4)
+            room &= np.isin(pieces, np.unique(pieces[mask & ~limits])) & (pieces > 0)
+        if taken is not None:
+            room &= ~taken
         columns = [column]
         band = room[max(0, row - int(size)):row + int(size)]
         if band.size and 0 <= column < room.shape[1]:
@@ -373,6 +538,14 @@ def fit_balloon(text, mask, middle, size, font_path):
             label = fit(text, room, (candidate, row), target, font_path)
             if label and (best is None or label[0].size > best[0].size + 1):
                 best = label
+        if tier > 0 and (best is None or best[0].size < .88 * target):
+            # Beside a panel border, moving sideways beats shrinking.
+            for shift in (-.7, .7, -1.4, 1.4):
+                candidate = int(column + shift * size)
+                if 0 <= candidate < room.shape[1]:
+                    label = fit(text, room, (candidate, row), target, font_path)
+                    if label and (best is None or label[0].size > best[0].size + 1):
+                        best = label
         if best and best[0].size >= .88 * target:
             break
     return best
@@ -394,6 +567,8 @@ def erase_on_art(pixels, gray, block):
 def translate_page(image, reader, words, tokenizer, model, font_path, names=()):
     pixels = np.array(image.convert('RGB'))
     gray = cv2.cvtColor(pixels, cv2.COLOR_RGB2GRAY)
+    borders = panel_lines(gray)
+    names = Names(names, words)
     lines = [line for line in read_lines(reader, cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR)) if line[1] and line[2] > .5]
     found = []
     for block in group(lines):
@@ -402,30 +577,43 @@ def translate_page(image, reader, words, tokenizer, model, font_path, names=()):
         if worth_translating(block, text, words, area is not None):
             found.append((block, text, upper, area))
     placed, missed = [], 0
-    for (block, text, upper, area), message in zip(found, translate([row[1] for row in found], tokenizer, model)):
+    # Neighboring balloons may touch, so each keeps clear of the others' text.
+    owner = np.zeros(gray.shape, np.int32)
+    for number, (block, *_rest) in enumerate(found, 1):
+        for l, t, r, b in (line[0] for line in block):
+            owner[max(0, t):b, max(0, l):r] = number
+    for number, ((block, text, upper, area), message) in enumerate(zip(found, translate([row[1] for row in found], tokenizer, model, names)), 1):
         if not message:
             missed += 1
             continue
-        if message.strip(' .!?¡¿').lower() == text.strip(' .!?').lower():
+        if message.strip(' .!?¡¿').lower() == names.show(text).strip(' .!?').lower():
             continue        # Already the same, usually a name.
         if upper:
             message = message.upper()
         boxes = np.array([line[0] for line in block])
         l, t, r, b = boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()
         size = float(np.median(boxes[:, 3] - boxes[:, 1]))
+        others = (owner > 0) & (owner != number)
         label = None
         if area:
             (x, y, X, Y), mask, paper, letters = area
-            label = fit_balloon(message, mask, (int((l + r) / 2 - x), int((t + b) / 2 - y)), size, font_path)
+            label = fit_balloon(message, mask, (int((l + r) / 2 - x), int((t + b) / 2 - y)), size, font_path,
+                                None if paper < 110 else borders[y:Y, x:X], others[y:Y, x:X])
         origin = area[0][:2] if area else (0, 0)
         if label is None:
             dx, dy = int(.2 * (r - l) + .9 * size), int(.15 * (b - t) + .6 * size)
             origin = max(0, l - dx), max(0, t - dy)
             room = np.ones((min(gray.shape[0], b + dy) - origin[1], min(gray.shape[1], r + dx) - origin[0]), bool)
+            room &= ~others[origin[1]:origin[1] + room.shape[0], origin[0]:origin[0] + room.shape[1]]
             label = fit(message, room, (int((l + r) / 2 - origin[0]), int((t + b) / 2 - origin[1])), size * .92, font_path)
         if label is None:
             missed += 1
             continue
+        font, stroke, rows = label
+        for px, py, line in rows:
+            half, tall = font.getlength(line) / 2 + stroke, .5 * font.size
+            owner[max(0, int(origin[1] + py - tall)):int(origin[1] + py + tall),
+                  max(0, int(origin[0] + px - half)):int(origin[0] + px + half)] = number
         if area:
             (x, y, X, Y), mask, paper, letters = area
             clear = np.zeros(mask.shape, bool)

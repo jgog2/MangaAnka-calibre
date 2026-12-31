@@ -5644,6 +5644,21 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         controls = getattr(self, 'translation_controls', None)
         return controls.settings() if controls is not None else None
 
+    def _translation_series(self):
+        """What identifies the current series, for its character names."""
+        from calibre_plugins.manganana.discovery.character_names import series_titles
+        if self.workflow_mode == 'import':
+            found = {}
+            for book in self._selected_import_books():
+                titles = series_titles(book.get('series'), book.get('title'))
+                if titles:
+                    found.setdefault(titles[0].casefold(), (titles, None))
+            return ' | '.join(sorted(found)), tuple(found.values())
+        metadata, pending = self.loaded_metadata or {}, self._pending_search_result or {}
+        titles = series_titles(pending.get('canonical_title'), metadata.get('title'), pending.get('title'))
+        series_id = str((pending.get('external_ids') or {}).get('anilist_id') or '')
+        return (titles[0].casefold(), ((titles, series_id if series_id.isdigit() else None),)) if titles else ('', ())
+
     def _compare_original(self, *_args):
         self._overview_dirty = True
         self._schedule_processing_render()
@@ -5680,6 +5695,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.translation_target.setEnabled(english)
         elif stage == 'book_customization':
             self.translation_target.setEnabled(True)
+        if stage == 'book_customization':
+            self.translation_controls.use_series(*self._translation_series())
+        else:
+            self.translation_controls.pause()
         panels={
             'choose_manga':self._choose_stage_panel,
             'book_customization':self._book_customization_stage_panel,
@@ -5744,6 +5763,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 return
 
     def _advance_stage(self):
+        self.translation_controls.commit()
         if self.workflow_state.stage == 'choose_manga':
             try:
                 self.validate_details()
