@@ -106,9 +106,19 @@ def _write_pdf(path, pages, title, check, comicinfo=None):
     return count
 
 
+def validate_output(path, output_format, expected_pages=None, check=None):
+    if output_format == 'epub':
+        from calibre_plugins.manganana.books.output.epub_export import validate_epub as validate
+    elif output_format == 'azw3':
+        from calibre_plugins.manganana.books.output.kindle_export import validate_azw3 as validate
+    else:
+        validate = validate_pdf
+    return validate(path, expected_pages, check)
+
+
 def write_book(output, output_format, pages, title='', comicinfo=None, check=None, finalizing=None, metrics=None,
                reading_direction='rtl', cover_path=None):
-    if output_format not in ('cbz', 'pdf', 'epub'):
+    if output_format not in ('cbz', 'pdf', 'epub', 'azw3'):
         raise ValueError('Unsupported output format.')
     partial = Path(str(output) + '.part')
     metrics = metrics if metrics is not None else {}
@@ -119,6 +129,11 @@ def write_book(output, output_format, pages, title='', comicinfo=None, check=Non
             count = write_epub(partial, pages, title, comicinfo, check, metrics, reading_direction, cover_path)
             if finalizing: finalizing()
             validate_epub(partial, count, check)
+        elif output_format == 'azw3':
+            from calibre_plugins.manganana.books.output.kindle_export import write_azw3, validate_azw3
+            count = write_azw3(partial, pages, title, comicinfo, check, metrics, reading_direction, cover_path)
+            if finalizing: finalizing()
+            validate_azw3(partial, count, check)
         elif output_format == 'pdf':
             count = _write_pdf(partial, pages, title, check, comicinfo)
             if finalizing: finalizing()

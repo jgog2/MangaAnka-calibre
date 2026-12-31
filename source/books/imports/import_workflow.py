@@ -313,7 +313,7 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
         prefs['output_format'] = self.output_format.currentData()
         self._update_output_format_text()
         direction_enabled = (self.page_layout.currentData() == 'paired_landscape' or
-                             self.output_format.currentData() == 'epub') and not self._download_in_progress
+                             self.output_format.currentData() in ('epub', 'azw3')) and not self._download_in_progress
         self.reading_direction.setEnabled(direction_enabled)
         self.reading_direction_label.setEnabled(direction_enabled)
         # Container-only edits reuse the valid page plan; no acquisition/render.

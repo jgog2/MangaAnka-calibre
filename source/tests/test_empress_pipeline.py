@@ -89,7 +89,7 @@ class Combo(Control):
 def production_namespace():
     from calibre_plugins.manganana.books.imaging.artwork_delivery import ArtworkResolver
     from calibre_plugins.manganana.books.imaging.page_framing import framing_rectangle, portrait_framing, framing_label
-    from calibre_plugins.manganana.books.output.book_export import write_book, validate_pdf
+    from calibre_plugins.manganana.books.output.book_export import write_book, validate_output
     from calibre_plugins.manganana.books.imaging.bw_dark_mode import monochrome, invert_composed
     from dataclasses import replace
     ns=load_image_helpers('_image_size', '_normalize_exif_orientation', '_exif_orientation_value',
@@ -101,7 +101,7 @@ def production_namespace():
     ns.update(tr=tr, ArtworkResolver=ArtworkResolver, monochrome=monochrome, invert_composed=invert_composed, replace=replace, QThread=Thread, pyqtSignal=Signal, time=time, os=os, ProcessingSettings=ProcessingSettings,
               framing_rectangle=framing_rectangle, portrait_framing=portrait_framing, framing_label=framing_label,
               native_dithering=native_dithering,final_workers=final_workers,ordered_render=ordered_render,
-              render_cover=render_cover, write_book=write_book, validate_pdf=validate_pdf,
+              render_cover=render_cover, write_book=write_book, validate_output=validate_output,
               BUILTIN_PRESETS_BY_ID=BUILTIN_PRESETS_BY_ID,matching_preset=matching_preset,
               QImage=DetailImage, detail_rgba=detail_rgba, PREVIEW_MEMORY_LIMIT=PREVIEW_MEMORY_LIMIT,
               NONE_PROFILE_ID=NONE_PROFILE_ID,

@@ -52,6 +52,7 @@ PYTHON_FILES = (
     'books/output/__init__.py',
     'books/output/book_export.py',
     'books/output/epub_export.py',
+    'books/output/kindle_export.py',
     'books/output/chapter_output.py',
     'books/output/final_output_view.py',
     'books/output/batch_progress.py',

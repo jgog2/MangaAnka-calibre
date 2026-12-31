@@ -72,8 +72,7 @@ from calibre_plugins.manganana.app.settings.config import prefs
 from calibre_plugins.manganana.app.settings.google_books_credentials import has_api_key, redact_google_books_url
 from calibre_plugins.manganana.app.settings.google_books_key_dialog import GoogleBooksKeyDialog, GoogleBooksSettings
 from calibre_plugins.manganana.books.imaging.cover_rendering import COVER_MODES, render_cover
-from calibre_plugins.manganana.books.output.book_export import write_book, validate_pdf
-from calibre_plugins.manganana.books.output.epub_export import validate_epub
+from calibre_plugins.manganana.books.output.book_export import write_book, validate_output
 from calibre_plugins.manganana.publication.catalog_review import CatalogReview
 from calibre_plugins.manganana.books.imports.import_workflow import ImportWorkflowMixin
 from calibre_plugins.manganana.books.output.finalization_covers import FinalizationCoverMixin
@@ -1524,7 +1523,7 @@ class DownloadWorker(QThread):
         self.start_volume, self.end_volume = start, end
         self.covers, self.zero_pad = covers, zero_pad
         self.cover_mode = cover_mode
-        self.output_format = output_format if output_format in ('cbz', 'pdf', 'epub') else 'cbz'
+        self.output_format = output_format if output_format in ('cbz', 'pdf', 'epub', 'azw3') else 'cbz'
         if cover_mode != 'keep':
             self.covers = cover_mode == 'stamp'
         self.existing = set(existing_volumes)
@@ -1790,7 +1789,7 @@ class DownloadWorker(QThread):
                 before_bytes = state['bytes']
                 try:
                     cover_path = self._download_group(group, output, final_title, vol, cover_url, state, idx, len(jobs), volume_pages_total)
-                    validated_pages = (_validate_cbz_output(output, self.page_layout, self.processing) if self.output_format == 'cbz' else (validate_epub if self.output_format == 'epub' else validate_pdf)(output, check=self._check_cancel))
+                    validated_pages = (_validate_cbz_output(output, self.page_layout, self.processing) if self.output_format == 'cbz' else validate_output(output, self.output_format, check=self._check_cancel))
                     self.log.emit(f'Validated {label}: {validated_pages} reading page(s), {self.output_format.upper()} structure OK.')
                     outputs.append({**self._current_output_metadata, 'path': str(output), 'volume': vol, 'title': final_title, 'cover_path': cover_path, 'format':self.output_format,
                                     'artwork_source':getattr(self.artwork_provenance.get(vol),'source',''),
@@ -1889,7 +1888,7 @@ class DownloadWorker(QThread):
                                                  cover_url, state, index, len(jobs),
                                                  sum(int(row.get('pages') or 0) for row in group),
                                                  chapter_number=group[0].get('chapter') if kind == 'chapter' else None)
-                (_validate_cbz_output(output, self.page_layout, self.processing) if self.output_format == 'cbz' else (validate_epub if self.output_format == 'epub' else validate_pdf)(output, check=self._check_cancel))
+                (_validate_cbz_output(output, self.page_layout, self.processing) if self.output_format == 'cbz' else validate_output(output, self.output_format, check=self._check_cancel))
                 output_index=(volume if kind == 'volume' else
                               (chapter_series_index(group[0]) if kind == 'chapter' else None))
                 outputs.append({**self._current_output_metadata, 'path':str(output),'volume':output_index,
@@ -5400,6 +5399,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         format_row=QHBoxLayout(); format_row.addWidget(QLabel(tr('Output Format')))
         self.output_format=QComboBox()
         self.output_format.addItem('CBZ','cbz'); self.output_format.addItem('PDF','pdf'); self.output_format.addItem('EPUB','epub')
+        self.output_format.addItem(tr('AZW3 · Kindle (experimental)'),'azw3')
         self.output_format.setCurrentIndex(max(0,self.output_format.findData(prefs.get('output_format','cbz'))))
         format_row.addWidget(self.output_format,1); bcv.addLayout(format_row)
         self.output_format.currentIndexChanged.connect(self._output_format_changed)
@@ -8233,7 +8233,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def _layout_mode_changed(self, *args):
         enabled = self.page_layout.currentData() == 'paired_landscape'
-        direction_enabled = enabled or (hasattr(self, 'output_format') and self.output_format.currentData() == 'epub')
+        direction_enabled = enabled or (hasattr(self, 'output_format') and self.output_format.currentData() in ('epub', 'azw3'))
         self.reading_direction.setEnabled(direction_enabled)
         if hasattr(self, 'reading_direction_label'):
             self.reading_direction_label.setEnabled(direction_enabled)
@@ -10218,7 +10218,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             except Exception: pass
             try:
                 self.language.setEnabled(bool(self.loaded_metadata and self.loaded_metadata.get('available_languages')))
-                paired = self.page_layout.currentData() == 'paired_landscape' or self.output_format.currentData() == 'epub'
+                paired = self.page_layout.currentData() == 'paired_landscape' or self.output_format.currentData() in ('epub', 'azw3')
                 self.reading_direction.setEnabled(paired)
                 self.reading_direction_label.setEnabled(paired)
             except Exception: pass

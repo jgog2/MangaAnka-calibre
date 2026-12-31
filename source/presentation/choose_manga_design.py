@@ -1078,7 +1078,7 @@ QPushButton:disabled {color:#73818a;}''');actions.addWidget(button)
             d.selected_title.setToolTip(title);d.selected_title.setWordWrap(False)
             d.selected_title.setText(QFontMetrics(d.selected_title.font()).elidedText(title,Qt.TextElideMode.ElideRight,max(100,d.selected_title.width())))
         if not hasattr(self,'empty_instruction'):
-            self.empty_instruction=QLabel(tr('Choose Volumes or Chapters, then search your enabled manga sources.\nUse Import for local CBZ and PDF books.'))
+            self.empty_instruction=QLabel(tr('Choose Volumes or Chapters, then search your enabled manga sources.\nUse Import for local CBZ, PDF and EPUB books.'))
             self.empty_instruction.setWordWrap(True);self.empty_instruction.setStyleSheet('font-size:15px;color:#c1cad8;')
             d._hero_text_layout.insertWidget(2,self.empty_instruction)
         self.empty_instruction.hide()

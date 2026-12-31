@@ -1,6 +1,6 @@
 # EPUB support — development test build
 
-EPUB support is available in the separate `MangaAnka-v1.0.0-epub-r2-test.zip` test build. It is **not included in the published 1.0.0 release**. The internal plugin name and configuration storage remain compatible with that release.
+EPUB support is part of the unreleased 1.1 work. It is **not included in the published 1.0.0 release**. The internal plugin name and configuration storage remain compatible with that release. For Kindle output see [KINDLE_SUPPORT.md](KINDLE_SUPPORT.md).
 
 ## Create an EPUB
 

@@ -107,7 +107,7 @@ QLabel#genreChip {background:rgba(45,52,61,190);border:1px solid #58616d;border-
         d._hero_row.addWidget(self.hero_body,1)
         d._hero_row.setAlignment(d.selected_cover,Qt.AlignmentFlag.AlignTop)
         root.addWidget(d.selected_title);root.addWidget(d.native_title);root.addWidget(d.selected_rating)
-        self.empty_instruction=QLabel(tr('Search your enabled manga sources, or use Import for local CBZ and PDF books.'))
+        self.empty_instruction=QLabel(tr('Search your enabled manga sources, or use Import for local CBZ, PDF and EPUB books.'))
         self.empty_instruction.setWordWrap(True);root.addWidget(self.empty_instruction)
         self.hero_lower=QWidget();columns=QHBoxLayout(self.hero_lower)
         columns.setContentsMargins(0,0,0,0);columns.setSpacing(18)

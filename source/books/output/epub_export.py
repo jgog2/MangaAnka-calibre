@@ -35,7 +35,33 @@ def _image(blob):
         return '.png', 'image/png', out.getvalue(), size
 
 
-def write_epub(path, pages, title, comicinfo, check, metrics, reading_direction='rtl', cover_path=None):
+def _page_document(name, ext, number, size, canvas=None):
+    width, height = size
+    style = ('html,body{margin:0;padding:0;width:100%;height:100%}'
+             'img{display:block;width:100%;height:100%;object-fit:contain}')
+    attributes = dict(src=f'images/{name}{ext}', alt=f'Page {number}')
+    if canvas:
+        # Older renderers ignore object-fit. Explicit centered pixels keep the
+        # page proportions on every shared-size canvas.
+        scale = min(canvas[0] / width, canvas[1] / height)
+        shown = max(1, round(width * scale)), max(1, round(height * scale))
+        style = 'html,body{margin:0;padding:0}'
+        attributes.update(width=str(shown[0]), height=str(shown[1]), style=(
+            f'position:absolute;left:{(canvas[0] - shown[0]) // 2}px;top:{(canvas[1] - shown[1]) // 2}px;'
+            f'width:{shown[0]}px;height:{shown[1]}px'))
+        width, height = canvas
+    doc = ET.Element('html', xmlns=XHTML)
+    head = ET.SubElement(doc, 'head')
+    ET.SubElement(head, 'title').text = f'Page {number}'
+    ET.SubElement(head, 'meta', name='viewport', content=f'width={width},height={height}')
+    ET.SubElement(head, 'style').text = style
+    ET.SubElement(ET.SubElement(doc, 'body'), 'img', attributes)
+    return _xml(doc)
+
+
+def write_epub(path, pages, title, comicinfo, check, metrics, reading_direction='rtl', cover_path=None,
+               shared_canvas=None):
+    """Write an EPUB. shared_canvas(sizes) optionally picks one page size for all documents."""
     info = ET.fromstring(comicinfo) if comicinfo else ET.Element('ComicInfo')
     package = ET.Element('package', xmlns=OPF, version='3.0', **{'unique-identifier': 'book-id',
         'prefix': 'rendition: http://www.idpf.org/vocab/rendition/#'})
@@ -67,6 +93,7 @@ def write_epub(path, pages, title, comicinfo, check, metrics, reading_direction=
     ET.SubElement(navigation, 'h1').text = 'Contents'
     entries = ET.SubElement(navigation, 'ol')
     count = 0
+    documents = []
     with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr('mimetype', b'application/epub+zip', compress_type=zipfile.ZIP_STORED)
         container = ET.Element('container', version='1.0', xmlns='urn:oasis:names:tc:opendocument:xmlns:container')
@@ -81,13 +108,10 @@ def write_epub(path, pages, title, comicinfo, check, metrics, reading_direction=
             count += 1
             name = f'page-{count:05d}'
             archive.writestr('EPUB/images/' + name + ext, blob, compress_type=zipfile.ZIP_STORED)
-            doc = ET.Element('html', xmlns=XHTML)
-            doc_head = ET.SubElement(doc, 'head')
-            ET.SubElement(doc_head, 'title').text = f'Page {count}'
-            ET.SubElement(doc_head, 'meta', name='viewport', content=f'width={width},height={height}')
-            ET.SubElement(doc_head, 'style').text = 'html,body{margin:0;padding:0;width:100%;height:100%}img{display:block;width:100%;height:100%;object-fit:contain}'
-            ET.SubElement(ET.SubElement(doc, 'body'), 'img', src=f'images/{name}{ext}', alt=f'Page {count}')
-            archive.writestr('EPUB/' + name + '.xhtml', _xml(doc))
+            if shared_canvas:
+                documents.append((name, ext, count, (width, height)))
+            else:
+                archive.writestr('EPUB/' + name + '.xhtml', _page_document(name, ext, count, (width, height)))
             ET.SubElement(manifest, 'item', id=name, href=name + '.xhtml', **{'media-type': 'application/xhtml+xml'})
             ET.SubElement(manifest, 'item', id=name + '-image', href='images/' + name + ext, **{'media-type': media})
             ET.SubElement(spine, 'itemref', idref=name)
@@ -98,6 +122,10 @@ def write_epub(path, pages, title, comicinfo, check, metrics, reading_direction=
         if check:
             check()
         started = perf_counter()
+        if documents:
+            canvas = shared_canvas([row[3] for row in documents])
+            for row in documents:
+                archive.writestr('EPUB/' + row[0] + '.xhtml', _page_document(*row, canvas))
         if cover_path:
             ext, media, blob, _size = _image(Path(cover_path).read_bytes())
             archive.writestr('EPUB/images/cover' + ext, blob, compress_type=zipfile.ZIP_STORED)
