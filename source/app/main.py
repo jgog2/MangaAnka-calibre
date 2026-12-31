@@ -73,6 +73,7 @@ from calibre_plugins.manganana.app.settings.google_books_credentials import has_
 from calibre_plugins.manganana.app.settings.google_books_key_dialog import GoogleBooksKeyDialog, GoogleBooksSettings
 from calibre_plugins.manganana.books.imaging.cover_rendering import COVER_MODES, render_cover
 from calibre_plugins.manganana.books.output.book_export import write_book, validate_pdf
+from calibre_plugins.manganana.books.output.epub_export import validate_epub
 from calibre_plugins.manganana.publication.catalog_review import CatalogReview
 from calibre_plugins.manganana.books.imports.import_workflow import ImportWorkflowMixin
 from calibre_plugins.manganana.books.output.finalization_covers import FinalizationCoverMixin
@@ -296,6 +297,7 @@ MAJOR_MANGA_LANGUAGES = [
 
 LANGUAGE_LABELS = dict((code, label) for label, code in MAJOR_MANGA_LANGUAGES)
 LANGUAGE_LABELS.update({
+    'ja': 'Japanese',
     'ar': 'Arabic',
     'be': 'Belarusian',
     'bg': 'Bulgarian',
@@ -372,7 +374,7 @@ def populate_manga_languages(combo, available=None, preferred=None):
     allowed = set(available or []) if available is not None else None
     for label, code in MAJOR_MANGA_LANGUAGES:
         if allowed is None or code in allowed:
-            combo.addItem(label, code)
+            combo.addItem(tr(label), code)
     # If a title has translations outside the curated list and none of the
     # common languages match, expose those actual languages rather than leave
     # the user with an empty control.
@@ -390,12 +392,16 @@ def populate_manga_languages(combo, available=None, preferred=None):
     combo.blockSignals(False)
 
 
+def reading_language():
+    return prefs.get('reading_language', '') or prefs['language'] or 'en'
+
+
 def populate_download_languages(combo, available=None, preferred='en'):
-    """Populate actual chapter languages and choose a usable one automatically."""
+    """Offer the selected listing’s languages without silently changing editions."""
     combo.blockSignals(True)
     combo.clear()
     if available is None:
-        combo.addItem('Select a manga', None)
+        combo.addItem(tr('Select a manga'), None)
         combo.setCurrentIndex(0)
         combo.setEnabled(False)
         combo.blockSignals(False)
@@ -411,16 +417,17 @@ def populate_download_languages(combo, available=None, preferred='en'):
         ordered.append((language_label(code), code))
 
     if not ordered:
-        combo.addItem('No downloadable languages reported', None)
+        combo.addItem(tr('No languages reported'), None)
         combo.setCurrentIndex(0)
         combo.setEnabled(False)
     else:
         for label, code in ordered:
-            combo.addItem(label, code)
+            combo.addItem(tr(label), code)
         idx = combo.findData(preferred)
-        # If the preferred language is unavailable, immediately choose the first
-        # language MangaDex reports as downloadable rather than blocking workflow.
-        combo.setCurrentIndex(idx if idx >= 0 else 0)
+        if idx < 0:
+            combo.insertItem(0, tr('Unavailable — choose…'), None)
+            idx = 0
+        combo.setCurrentIndex(idx)
         combo.setEnabled(True)
     combo.blockSignals(False)
 
@@ -1147,9 +1154,9 @@ class InventoryComparisonWorker(QThread):
                 source=self.registry.get(candidate.get('source_id'))
                 if source is None:
                     continue
-                self.progress.emit(index-1,total,f'Checking {source.display_name} inventory...')
+                self.progress.emit(index-1,total,tr('Checking {} inventory...').format(source.display_name))
                 inventories.append(inspect_source_inventory(source,candidate,self.language,workflow=self.workflow))
-                self.progress.emit(index,total,f'{source.display_name} inventory checked ({index}/{total})')
+                self.progress.emit(index,total,tr('{} inventory checked ({}/{})').format(source.display_name, index, total))
             if self.isInterruptionRequested():
                 return
             decision=compare_inventories(inventories,expected_edition,self.workflow)
@@ -1517,7 +1524,7 @@ class DownloadWorker(QThread):
         self.start_volume, self.end_volume = start, end
         self.covers, self.zero_pad = covers, zero_pad
         self.cover_mode = cover_mode
-        self.output_format = output_format if output_format in ('cbz', 'pdf') else 'cbz'
+        self.output_format = output_format if output_format in ('cbz', 'pdf', 'epub') else 'cbz'
         if cover_mode != 'keep':
             self.covers = cover_mode == 'stamp'
         self.existing = set(existing_volumes)
@@ -1674,7 +1681,7 @@ class DownloadWorker(QThread):
                     and self.processing.dither_strength > 0 and native_dithering.backend_status() == 'native') else 'serial processing'
         total = len(jobs); milestones = set(); metrics = {}; write_seconds = 0.0
         self.log.emit(f'Processing {total} pages using {backend} ({workers} worker(s))...')
-        self.progress.emit(batch.update(job_index-1,'render'), f'Output {job_index}/{job_total} · Processing 0/{total} pages...')
+        self.progress.emit(batch.update(job_index-1,'render'), tr('Output {}/{} · Processing 0/{} pages...').format(job_index, job_total, total))
         def completed(count):
             nonlocal backend
             if backend == 'native acceleration' and native_dithering.backend_status() != 'native':
@@ -1682,7 +1689,7 @@ class DownloadWorker(QThread):
                 self.log.emit('Native acceleration became unavailable; portable rendering is serialized safely.')
             pct = int(count*100/max(1,total))
             batch_pct=batch.update(job_index-1,'render',count,total)
-            self.progress.emit(batch_pct, f'Batch {batch_pct}% · Output {job_index}/{job_total} · Processing {count}/{total} pages...')
+            self.progress.emit(batch_pct, tr('Batch {}% · Output {}/{} · Processing {}/{} pages...').format(batch_pct, job_index, job_total, count, total))
             for milestone in (25,50,75):
                 if pct >= milestone and milestone not in milestones:
                     milestones.add(milestone); self.log.emit(f'Processing: {milestone}% complete.')
@@ -1690,13 +1697,14 @@ class DownloadWorker(QThread):
                                   workers, self._check_cancel, completed, metrics,
                                   fallback_active=lambda: native_dithering.backend_status() != 'native')
         def finalizing():
-            self.progress.emit(batch.update(job_index-1,'write'), f'Output {job_index}/{job_total} · Writing {self.output_format.upper()} and validating...')
+            self.progress.emit(batch.update(job_index-1,'write'), tr('Output {}/{} · Writing {} and validating...').format(job_index, job_total, self.output_format.upper()))
             self.log.emit(f'Rendered and encoded {total} pages in {metrics["render_seconds"]:.2f}s using {backend} ({workers} worker(s)).')
             self.log.emit(f'Writing {self.output_format.upper()} metadata and finalizing...')
         write_metrics = {}
         write_book(output_path, self.output_format, iterator, title=final_title,
                    comicinfo=self._comicinfo_xml(final_title, volume, chapter_number),
-                   check=self._check_cancel, finalizing=finalizing, metrics=write_metrics)
+                   check=self._check_cancel, finalizing=finalizing, metrics=write_metrics,
+                   reading_direction=self.reading_direction, cover_path=cover_path)
         write_seconds = write_metrics['write_seconds']
         self.log.emit(f'{self.output_format.upper()} finalized; serial container I/O {write_seconds:.2f}s. Output preparation total {time.perf_counter()-acquisition_started:.2f}s.')
         state.setdefault('phase_timings', []).append(dict(acquisition_seconds=acquisition_seconds,
@@ -1777,12 +1785,12 @@ class DownloadWorker(QThread):
                 volume_pages_total = sum(int(c.get('pages') or 0) for c in group)
                 self.log.emit(f'Starting {label}...')
                 self.progress.emit(self._batch_progress.value,
-                                   f'Downloading {label} ({idx}/{len(jobs)})')
+                                   tr('Downloading {} ({}/{})').format(label, idx, len(jobs)))
                 before_done = state['pages_done']
                 before_bytes = state['bytes']
                 try:
                     cover_path = self._download_group(group, output, final_title, vol, cover_url, state, idx, len(jobs), volume_pages_total)
-                    validated_pages = (_validate_cbz_output(output, self.page_layout, self.processing) if self.output_format == 'cbz' else validate_pdf(output, check=self._check_cancel))
+                    validated_pages = (_validate_cbz_output(output, self.page_layout, self.processing) if self.output_format == 'cbz' else (validate_epub if self.output_format == 'epub' else validate_pdf)(output, check=self._check_cancel))
                     self.log.emit(f'Validated {label}: {validated_pages} reading page(s), {self.output_format.upper()} structure OK.')
                     outputs.append({**self._current_output_metadata, 'path': str(output), 'volume': vol, 'title': final_title, 'cover_path': cover_path, 'format':self.output_format,
                                     'artwork_source':getattr(self.artwork_provenance.get(vol),'source',''),
@@ -1801,9 +1809,9 @@ class DownloadWorker(QThread):
                     failures.append({'volume': vol, 'label': label, 'error': str(e),'output_identity':self._current_output_metadata.get('output_identity')})
                     self.log.emit(f'FAILED {label}: {e}')
                     self.log.emit('Continuing with the remaining selected volumes...')
-                self.progress.emit(self._batch_progress.update(idx-1,'settled'),f'Output {idx}/{len(jobs)} accounted for; preparing remaining books...')
+                self.progress.emit(self._batch_progress.update(idx-1,'settled'),tr('Output {}/{} accounted for; preparing remaining books...').format(idx, len(jobs)))
 
-            self.progress.emit(PREPARED_PERCENT, 'Batch 95% · Preparing Calibre import and verification...')
+            self.progress.emit(PREPARED_PERCENT, tr('Batch 95% · Preparing Calibre import and verification...'))
             final_bytes = 0
             for prepared in outputs:
                 try:
@@ -1881,7 +1889,7 @@ class DownloadWorker(QThread):
                                                  cover_url, state, index, len(jobs),
                                                  sum(int(row.get('pages') or 0) for row in group),
                                                  chapter_number=group[0].get('chapter') if kind == 'chapter' else None)
-                (_validate_cbz_output(output, self.page_layout, self.processing) if self.output_format == 'cbz' else validate_pdf(output, check=self._check_cancel))
+                (_validate_cbz_output(output, self.page_layout, self.processing) if self.output_format == 'cbz' else (validate_epub if self.output_format == 'epub' else validate_pdf)(output, check=self._check_cancel))
                 output_index=(volume if kind == 'volume' else
                               (chapter_series_index(group[0]) if kind == 'chapter' else None))
                 outputs.append({**self._current_output_metadata, 'path':str(output),'volume':output_index,
@@ -1895,8 +1903,8 @@ class DownloadWorker(QThread):
                 output.unlink(missing_ok=True); state['pages_done']=before_done; state['bytes']=before_bytes
                 failures.append({'volume':volume,'kind':kind,'label':label,'error':str(exc),'output_identity':self._current_output_metadata.get('output_identity')})
                 self.log.emit(f'FAILED {label}: {exc}')
-            self.progress.emit(self._batch_progress.update(index-1,'settled'),f'Output {index}/{len(jobs)} accounted for; preparing remaining books...')
-        self.progress.emit(PREPARED_PERCENT, 'Batch 95% · Preparing Calibre import and verification...')
+            self.progress.emit(self._batch_progress.update(index-1,'settled'),tr('Output {}/{} accounted for; preparing remaining books...').format(index, len(jobs)))
+        self.progress.emit(PREPARED_PERCENT, tr('Batch 95% · Preparing Calibre import and verification...'))
         final_bytes=sum(Path(item['path']).stat().st_size for item in outputs if Path(item['path']).exists())
         self.finished_ok.emit({'files':outputs,'skipped':0,'elapsed':time.time()-t0,'workdir':work,
                               'pages':state['pages_done'],'planned_pages':state['pages_total'],'bytes':state['bytes'],
@@ -2247,7 +2255,7 @@ class PairingPreviewWorker(QThread):
                     remaining=max(0,total-done); elapsed=max(0.001,time.monotonic()-started)
                     pages_per_sec=done/elapsed; eta=remaining/pages_per_sec if pages_per_sec>0 else None
                     pct=min(82,int(done*82/max(1,total)))
-                    self.progress.emit(pct, f'Preview download: Page {done}/{total} • {format_speed(speed)} • ETA {format_eta(eta)}')
+                    self.progress.emit(pct, tr('Preview download: Page {}/{} • {} • ETA {}').format(done, total, format_speed(speed), format_eta(eta)))
                     bucket=int(done*10/max(1,total))
                     if bucket>last_bucket or done==total:
                         last_bucket=bucket
@@ -2272,7 +2280,7 @@ class PairingPreviewWorker(QThread):
                 self.log.emit(f'Preview download complete. {fallback_count} page(s) used full-quality fallback.')
             else:
                 self.log.emit('Preview download complete. All pages used reduced-quality images.')
-            self.progress.emit(85,f'Analyzing page layout... {len(records)} source pages')
+            self.progress.emit(85,tr('Analyzing page layout... {} source pages').format(len(records)))
             self.log.emit(f'Analyzing {len(records)} pages...')
             if self.layout == 'paired_landscape':
                 self.log.emit(f"Preview layout: {stats.get('spreads',0)} original spreads, {stats.get('pairs',0)} paired pages, {stats.get('isolated',0)} isolated pages.")
@@ -2460,20 +2468,20 @@ class PreviewDetailWidget(QWidget):
         self._emulation_layout = 'original_pages'
         layout = QVBoxLayout(self)
         bar = QHBoxLayout()
-        self.back = QPushButton('Back to Overview')
+        self.back = QPushButton(tr('Back to Overview'))
         self.back.clicked.connect(self.back_requested.emit)
         bar.addWidget(self.back)
         self.pages = QComboBox(); self.pages.setAccessibleName('Output page')
         for number in range(1, page_count+1): self.pages.addItem(f'Output Page {number}', number)
         self.pages.setCurrentIndex(page-1)
         self.pages.currentIndexChanged.connect(self._page_changed)
-        bar.addWidget(self.pages); bar.addStretch(1); bar.addWidget(QLabel('Zoom:'))
+        bar.addWidget(self.pages); bar.addStretch(1); bar.addWidget(QLabel(tr('Zoom:')))
         self.zoom = QComboBox(); self.zoom.setAccessibleName('Preview zoom')
         for factor in ZOOM_FACTORS:
             self.zoom.addItem('Fit to Preview' if factor is None else f'{factor:.0%}', factor)
         self.zoom.currentIndexChanged.connect(self._apply_zoom)
         bar.addWidget(self.zoom); layout.addLayout(bar)
-        self.dimensions = QLabel('Rendering selected page locally…'); self.dimensions.setWordWrap(True)
+        self.dimensions = QLabel(tr('Rendering selected page locally…')); self.dimensions.setWordWrap(True)
         layout.addWidget(self.dimensions)
         self.scroll = QScrollArea(); self.scroll.setWidgetResizable(False)
         self.scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -2486,7 +2494,7 @@ class PreviewDetailWidget(QWidget):
         self.surface.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def _page_changed(self, *_args):
-        self.dimensions.setText('Rendering selected page locally…')
+        self.dimensions.setText(tr('Rendering selected page locally…'))
         self.page_requested.emit(self.pages.currentData())
 
     def set_emulation(self, profile_id=NONE_PROFILE_ID, output_layout='original_pages'):
@@ -2565,8 +2573,8 @@ class PreviewDetailWidget(QWidget):
             action.setChecked(index == self.zoom.currentIndex())
             action.triggered.connect(lambda _checked=False, i=index: self.zoom.setCurrentIndex(i))
         menu.addSeparator()
-        menu.addAction('Zoom In').triggered.connect(lambda: self.step_zoom(1))
-        menu.addAction('Zoom Out').triggered.connect(lambda: self.step_zoom(-1))
+        menu.addAction(tr('Zoom In')).triggered.connect(lambda: self.step_zoom(1))
+        menu.addAction(tr('Zoom Out')).triggered.connect(lambda: self.step_zoom(-1))
         menu.aboutToHide.connect(menu.deleteLater)
         return menu
 
@@ -2598,7 +2606,7 @@ class PreviewDetailWidget(QWidget):
 class PreferencesDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle('MangaAnkā · Preferences')
+        self.setWindowTitle(tr('MangaAnkā · Preferences'))
         self.resize(620, 690)
         self.setStyleSheet(
             'QGroupBox { margin-top:18px; padding:16px 12px 12px 12px; } '
@@ -2618,9 +2626,9 @@ class PreferencesDialog(QDialog):
         idx = self.language.findData(prefs['language'])
         if idx >= 0:
             self.language.setCurrentIndex(idx)
-        self.covers = QCheckBox('Include volume covers')
+        self.covers = QCheckBox(tr('Include volume covers'))
         self.covers.setChecked(bool(prefs['include_volume_covers']))
-        self.pad = QCheckBox('Zero-pad volume numbers')
+        self.pad = QCheckBox(tr('Zero-pad volume numbers'))
         self.pad.setChecked(bool(prefs['zero_pad']))
         self.page_layout = QComboBox(); self.page_layout.addItem('Portrait (Individual Pages)', 'original_pages'); self.page_layout.addItem('Landscape (Paired Pages)', 'paired_landscape')
         pli=self.page_layout.findData(prefs['page_layout']); self.page_layout.setCurrentIndex(max(0, pli))
@@ -2634,6 +2642,9 @@ class PreferencesDialog(QDialog):
             self.ui_language.setCurrentIndex(ui_idx)
         form.addRow('Preferred title/metadata language:', self.language)
         form.addRow('Interface language:', self.ui_language)
+        language_note = QLabel(tr('Reopen MangaAnkā to apply the interface language.'))
+        language_note.setWordWrap(True)
+        form.addRow(language_note)
         form.addRow('Default page layout:', self.page_layout)
         form.addRow('Default reading direction:', self.reading_direction)
         form.addRow('', self.covers)
@@ -2642,11 +2653,11 @@ class PreferencesDialog(QDialog):
 
         behavior = QGroupBox('Behavior')
         bl = QFormLayout(behavior)
-        self.ask_vl = QCheckBox('Ask to create the MangaAnkā Virtual Library')
+        self.ask_vl = QCheckBox(tr('Ask to create the MangaAnkā Virtual Library'))
         self.ask_vl.setChecked(bool(prefs['ask_virtual_library']))
-        self.summary = QCheckBox('Show completion summary after downloads')
+        self.summary = QCheckBox(tr('Show completion summary after downloads'))
         self.summary.setChecked(bool(prefs['show_completion_summary']))
-        self.adult_search = QCheckBox('Show 18+ search results')
+        self.adult_search = QCheckBox(tr('Show 18+ search results'))
         self.adult_search.setChecked(bool(prefs['show_adult_search_results']))
         self.duplicate_policy = QComboBox()
         self.duplicate_policy.addItem('Skip existing (Recommended)', 'skip')
@@ -2658,26 +2669,26 @@ class PreferencesDialog(QDialog):
         bl.addRow('',self.summary)
         bl.addRow('',self.adult_search)
         bl.addRow('Existing volumes:', self.duplicate_policy)
-        existing_note = QLabel('Existing numbered volumes are skipped automatically unless this setting chooses another action.')
+        existing_note = QLabel(tr('Existing numbered volumes are skipped automatically unless this setting chooses another action.'))
         existing_note.setWordWrap(True); existing_note.setStyleSheet(text_style(11))
         bl.addRow('',existing_note)
         sections.addWidget(behavior)
 
-        enrichment = QGroupBox('Search Enrichment')
+        enrichment = QGroupBox(tr('Search Enrichment'))
         enrichment_layout = QFormLayout(enrichment)
-        self.search_enrichment = QCheckBox('Use external manga metadata to improve search results')
+        self.search_enrichment = QCheckBox(tr('Use external manga metadata to improve search results'))
         self.search_enrichment.setChecked(bool(prefs['search_enrichment']))
         enrichment_layout.addRow('',self.search_enrichment)
-        sources = QLabel('Sources: AniList, Kitsu')
+        sources = QLabel(tr('Sources: AniList, Kitsu'))
         sources.setStyleSheet(text_style(10))
         enrichment_layout.addRow('',sources)
         sections.addWidget(enrichment)
-        publication = QGroupBox('Publication Mappings')
+        publication = QGroupBox(tr('Publication Mappings'))
         publication_layout = QFormLayout(publication)
-        self.verified_publication_mappings = QCheckBox('Use verified publication mappings')
+        self.verified_publication_mappings = QCheckBox(tr('Use verified publication mappings'))
         self.verified_publication_mappings.setChecked(bool(prefs['verified_publication_mappings']))
         publication_layout.addRow('',self.verified_publication_mappings)
-        publication_note = QLabel('Use reviewed chapter-to-volume associations when available. Unverified chapters remain separate.')
+        publication_note = QLabel(tr('Use reviewed chapter-to-volume associations when available. Unverified chapters remain separate.'))
         publication_note.setWordWrap(True); publication_note.setStyleSheet(text_style(10))
         publication_layout.addRow(publication_note)
         sections.addWidget(publication)
@@ -2686,7 +2697,7 @@ class PreferencesDialog(QDialog):
 
         cache_group = QGroupBox('Search Metadata Cache')
         cache_layout = QFormLayout(cache_group)
-        self.clear_search_cache_btn = QPushButton('Clear Search Cache')
+        self.clear_search_cache_btn = QPushButton(tr('Clear Search Cache'))
         self.clear_search_cache_btn.clicked.connect(self._clear_search_cache)
         cache_layout.addRow('', self.clear_search_cache_btn)
         self.cache_size_label = QLabel('')
@@ -2718,15 +2729,13 @@ class PreferencesDialog(QDialog):
 
     def _refresh_cache_size(self):
         self.cache_size_label.setText(
-            f'Cache size: {self._cache.size_megabytes():.1f} MB of {HARD_LIMIT_BYTES / (1024 * 1024):.0f} MB'
+            tr('Cache size: {} MB of {} MB').format(f'{self._cache.size_megabytes():.1f}', f'{HARD_LIMIT_BYTES / (1024 * 1024):.0f}')
         )
 
     def _clear_search_cache(self):
         answer = QMessageBox.question(
-            self, 'Clear Search Cache',
-            'Clear MangaAnkā search and metadata cache?\n\n'
-            'MangaAnkā will rebuild search and enrichment information as you search again. '
-            'Downloads, Calibre books, manga-source settings, preferences, and provider icons are not affected.',
+            self, tr('Clear Search Cache'),
+            tr('Clear MangaAnkā search and metadata cache?\n\nMangaAnkā will rebuild search and enrichment information as you search again. Downloads, Calibre books, manga-source settings, preferences, and provider icons are not affected.'),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -2737,7 +2746,7 @@ class PreferencesDialog(QDialog):
             self.cache_cleared = True
             self._refresh_cache_size()
         except Exception as exc:
-            error_dialog(self, 'Clear Search Cache failed', str(exc), show=True)
+            error_dialog(self, tr('Clear Search Cache failed'), str(exc), show=True)
 
     def accept(self):
         prefs['language'] = self.language.currentData()
@@ -2788,7 +2797,7 @@ class CoverLoadingLabel(QLabel):
 
     def set_failed(self, text='No Cover'):
         self._loading=False; self._failed=True; self._spinner_timer.stop()
-        super().setText(text); self.update()
+        super().setText(tr(text)); self.update()
 
     def setPixmap(self, pixmap):
         self._loading=False; self._failed=False; self._spinner_timer.stop()
@@ -3106,7 +3115,7 @@ class MangaSourcesDialog(QDialog):
         self.registry = registry
         self.preferences = preferences
         self.checkboxes = {}
-        self.setWindowTitle('MangaAnkā · Manga Sources')
+        self.setWindowTitle(tr('MangaAnkā · Manga Sources'))
         self.resize(470, 300)
         self.setStyleSheet(
             'QDialog { background:#17191B; color:#ECECEC; } '
@@ -3114,10 +3123,10 @@ class MangaSourcesDialog(QDialog):
             'QLabel { color:#ECECEC; } QCheckBox { color:#DADADA; spacing:7px; }'
         )
         root = QVBoxLayout(self); root.setContentsMargins(16,16,16,14); root.setSpacing(10)
-        heading = QLabel('Manga Sources')
+        heading = QLabel(tr('Manga Sources'))
         heading.setStyleSheet('font-size:17px; font-weight:800; color:#FFFFFF;')
         root.addWidget(heading)
-        note = QLabel('Choose sources for general search and acquisition fallback. Direct links remain supported. Publication reference metadata may still be consulted independently.')
+        note = QLabel(tr('Choose sources for general search and acquisition fallback. Direct links remain supported. Publication reference metadata may still be consulted independently.'))
         note.setWordWrap(True); note.setStyleSheet(text_style(10))
         root.addWidget(note)
 
@@ -3136,19 +3145,19 @@ class MangaSourcesDialog(QDialog):
             name = QLabel(spec.get('text') or source.display_name)
             name.setStyleSheet('font-size:12px; font-weight:750; color:#F1F1F1;')
             layout.addWidget(name); layout.addStretch(1)
-            checkbox = QCheckBox('Enabled')
+            checkbox = QCheckBox(tr('Enabled'))
             checkbox.setChecked(is_source_enabled(preferences, source))
             self.checkboxes[source.source_id] = checkbox
             layout.addWidget(checkbox)
             root.addWidget(row)
 
-        root.addWidget(QLabel('Publication References'))
-        self.madb_enabled = QCheckBox('Media Arts Database (Japan)')
+        root.addWidget(QLabel(tr('Publication References')))
+        self.madb_enabled = QCheckBox(tr('Media Arts Database (Japan)'))
         self.madb_enabled.setChecked(bool(preferences.get('madb_enabled', True)))
-        self.madb_enabled.setToolTip('Japanese publication bibliography after selection; never a download source.')
+        self.madb_enabled.setToolTip(tr('Japanese publication bibliography after selection; never a download source.'))
         root.addWidget(self.madb_enabled)
 
-        self.ask_equivalent_sources = QCheckBox('Ask when multiple equivalent sources are available')
+        self.ask_equivalent_sources = QCheckBox(tr('Ask when multiple equivalent sources are available'))
         self.ask_equivalent_sources.setChecked(bool(preferences['ask_equivalent_sources']))
         self.ask_equivalent_sources.setAccessibleDescription(
             'Prompts only when usable providers remain materially equivalent after resolution.'
@@ -3274,10 +3283,10 @@ class ManualChapterVolumeDialog(QDialog):
         super().__init__(parent)
         self.chapters = tuple(sorted((dict(row) for row in chapters or ()), key=chapter_sort_key))
         self.assignments = dict(assignments or {})
-        self.setWindowTitle('MangaAnkā · Group Chapters into Volumes')
+        self.setWindowTitle(tr('MangaAnkā · Group Chapters into Volumes'))
         self.resize(680, 520)
         root = QVBoxLayout(self)
-        note = QLabel('Select one or more chapters, enter a volume number, then assign them. Every chapter must be assigned.')
+        note = QLabel(tr('Select one or more chapters, enter a volume number, then assign them. Every chapter must be assigned.'))
         note.setWordWrap(True); root.addWidget(note)
         self.table = QTableWidget(len(self.chapters), 3)
         self.table.setHorizontalHeaderLabels(['Chapter', 'Source', 'Volume'])
@@ -3290,9 +3299,9 @@ class ManualChapterVolumeDialog(QDialog):
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         root.addWidget(self.table, 1)
         actions = QHBoxLayout()
-        self.volume_input = QLineEdit(); self.volume_input.setPlaceholderText('Volume number')
-        self.assign_btn = QPushButton('Assign Selected to Volume')
-        self.clear_btn = QPushButton('Clear Assignment')
+        self.volume_input = QLineEdit(); self.volume_input.setPlaceholderText(tr('Volume number'))
+        self.assign_btn = QPushButton(tr('Assign Selected to Volume'))
+        self.clear_btn = QPushButton(tr('Clear Assignment'))
         actions.addWidget(self.volume_input, 1); actions.addWidget(self.assign_btn); actions.addWidget(self.clear_btn)
         root.addLayout(actions)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -3310,9 +3319,9 @@ class ManualChapterVolumeDialog(QDialog):
         for row_index, chapter in enumerate(self.chapters):
             chapter_id = str(chapter.get('id') or '')
             values = (
-                f'Chapter {chapter_label(chapter)}' + (f' · {chapter.get("title")}' if chapter.get('title') else ''),
+                tr('Chapter') + ' ' + str(chapter_label(chapter)) + (f' · {chapter.get("title")}' if chapter.get('title') else ''),
                 str(chapter.get('_source_name') or chapter.get('_source_id') or ''),
-                str(self.assignments.get(chapter_id) or 'Unassigned'),
+                str(self.assignments.get(chapter_id) or tr('Unassigned')),
             )
             for column, value in enumerate(values):
                 self.table.setItem(row_index, column, QTableWidgetItem(value))
@@ -3323,7 +3332,7 @@ class ManualChapterVolumeDialog(QDialog):
     def _assign_selected(self):
         volume = normalize_volume_identifier(self.volume_input.text())
         if volume is None:
-            error_dialog(self, 'Invalid volume', 'Enter a valid numeric volume identifier.', show=True)
+            error_dialog(self, tr('Invalid volume'), tr('Enter a valid numeric volume identifier.'), show=True)
             return
         for row_index in self._selected_rows():
             self.assignments[str(self.chapters[row_index].get('id') or '')] = volume
@@ -3446,7 +3455,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._current_plan = None
         self.workflow_mode = None
         self.workflow_state = HighPriestessState(
-            download_language=str(prefs['language'] or 'en'),
+            download_language=reading_language(),
             prefer_colored=bool(prefs['prefer_colored']),
         )
         self._mode_generation = 0
@@ -3551,7 +3560,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._closing = False
         self._manga_workers = []
         self._plan_workers = []
-        self.setWindowTitle(f'{DISPLAY_VERSION} for calibre')
+        self.setWindowTitle(tr('{} for calibre').format(DISPLAY_VERSION))
         self.setWindowIcon(icon)
         self._saved_opening_size = (prefs.get('window_w'), prefs.get('window_h'))
         self._saved_opening_position = (prefs.get('window_x'), prefs.get('window_y'))
@@ -3775,14 +3784,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
     def _edit_framing_preset(self, action='save', name=None):
         try:
             if action == 'delete':
-                if QMessageBox.question(self, 'Delete Framing Preset', f'Delete “{name}”?') != QMessageBox.StandardButton.Yes:
+                if QMessageBox.question(self, tr('Delete Framing Preset'), tr('Delete “{}”?').format(name)) != QMessageBox.StandardButton.Yes:
                     return
                 self._user_framing_presets = delete_framing_preset(self._user_framing_presets, name)
                 selected = 'Default'
             else:
                 updated = name
                 if action in ('save', 'rename'):
-                    updated, ok = QInputDialog.getText(self, 'Page Framing Preset', 'Preset name:', text=name or '')
+                    updated, ok = QInputDialog.getText(self, tr('Page Framing Preset'), tr('Preset name:'), text=name or '')
                     if not ok: return
                 state = self._user_framing_presets[name] if action == 'rename' else self._framing_state()
                 self._user_framing_presets = save_framing_preset(
@@ -3793,12 +3802,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._refresh_framing_presets(selected)
             self._framing_preset_selected()
         except (ValueError, KeyError) as exc:
-            error_dialog(self, 'Cannot change framing preset', str(exc), show=True)
+            error_dialog(self, tr('Cannot change framing preset'), str(exc), show=True)
 
     def _rebuild_framing_preset_menu(self):
         self.framing_preset_menu.clear()
         if not self._user_framing_presets:
-            self.framing_preset_menu.addAction('No saved presets').setEnabled(False)
+            self.framing_preset_menu.addAction(tr('No saved presets')).setEnabled(False)
         for name in self._user_framing_presets:
             submenu = self.framing_preset_menu.addMenu(name)
             for label, action in (('Rename…', 'rename'), ('Update from Current', 'update'), ('Delete', 'delete')):
@@ -3879,7 +3888,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._refresh_processing_presets()
 
     def _prompt_processing_preset_name(self, title, initial=''):
-        value,ok=QInputDialog.getText(self,title,'Preset name:',text=initial)
+        value,ok=QInputDialog.getText(self,title,tr('Preset name:'),text=initial)
         return str(value) if ok else None
 
     def _save_processing_preset(self):
@@ -3890,7 +3899,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self._user_processing_presets,name,self.current_processing_settings())
             self._persist_processing_presets()
         except ValueError as exc:
-            error_dialog(self,'Cannot save preset',str(exc),show=True)
+            error_dialog(self,tr('Cannot save preset'),str(exc),show=True)
 
     def _rename_processing_preset(self, name):
         updated=self._prompt_processing_preset_name('Rename Processing Preset',name)
@@ -3901,7 +3910,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self._user_processing_presets,updated,existing.settings,current_name=name)
             self._persist_processing_presets()
         except (StopIteration,ValueError) as exc:
-            error_dialog(self,'Cannot rename preset',str(exc),show=True)
+            error_dialog(self,tr('Cannot rename preset'),str(exc),show=True)
 
     def _update_processing_preset(self, name):
         try:
@@ -3909,27 +3918,27 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self._user_processing_presets,name,self.current_processing_settings(),current_name=name)
             self._persist_processing_presets()
         except ValueError as exc:
-            error_dialog(self,'Cannot update preset',str(exc),show=True)
+            error_dialog(self,tr('Cannot update preset'),str(exc),show=True)
 
     def _delete_processing_preset(self, name):
-        answer=QMessageBox.question(self,'Delete Processing Preset',f'Delete “{name}”?')
+        answer=QMessageBox.question(self,tr('Delete Processing Preset'),tr('Delete “{}”?').format(name))
         if answer != QMessageBox.StandardButton.Yes: return
         try:
             self._user_processing_presets=delete_user_preset(self._user_processing_presets,name)
             self._persist_processing_presets()
         except ValueError as exc:
-            error_dialog(self,'Cannot delete preset',str(exc),show=True)
+            error_dialog(self,tr('Cannot delete preset'),str(exc),show=True)
 
     def _rebuild_processing_preset_menu(self):
         self.processing_preset_menu.clear()
         if not self._user_processing_presets:
-            action=self.processing_preset_menu.addAction('No saved presets')
+            action=self.processing_preset_menu.addAction(tr('No saved presets'))
             action.setEnabled(False); return
         for preset in self._user_processing_presets:
             submenu=self.processing_preset_menu.addMenu(preset.name)
-            submenu.addAction('Rename…',lambda _checked=False,n=preset.name:self._rename_processing_preset(n))
-            submenu.addAction('Update from Current',lambda _checked=False,n=preset.name:self._update_processing_preset(n))
-            submenu.addAction('Delete',lambda _checked=False,n=preset.name:self._delete_processing_preset(n))
+            submenu.addAction(tr('Rename…'),lambda _checked=False,n=preset.name:self._rename_processing_preset(n))
+            submenu.addAction(tr('Update from Current'),lambda _checked=False,n=preset.name:self._update_processing_preset(n))
+            submenu.addAction(tr('Delete'),lambda _checked=False,n=preset.name:self._delete_processing_preset(n))
 
     def _choose_grayscale(self, enabled):
         for button, checked in ((self.grayscale_off, not enabled), (self.grayscale_on, enabled)):
@@ -3955,7 +3964,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self._screen_emulation_logged_errors.add(message)
                 self.add_log(f'eReader Sim disabled: {message}')
             if hasattr(self, 'live_preview_status'):
-                self.live_preview_status.setText('eReader simulation unavailable; normal Detail Preview remains available.')
+                self.live_preview_status.setText(tr('eReader simulation unavailable; normal Detail Preview remains available.'))
 
     def _screen_emulation_changed(self, *_args):
         selected = self.screen_emulation.currentData() or NONE_PROFILE_ID
@@ -3992,7 +4001,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             prefix = f'{size[0]} × {size[1]} px — ' if image is not None else ''
             message = ('Provisional overview; refining full quality…' if getattr(self._detail_viewer, '_provisional', False)
                        else 'Updating locally; previous completed render shown.')
-            self._detail_viewer.dimensions.setText(prefix + message if image is not None else 'Rendering selected page locally…')
+            self._detail_viewer.dimensions.setText(prefix + message if image is not None else tr('Rendering selected page locally…'))
         if immediate: self._run_live_preview_update()
         else: self._processing_timer.start()
 
@@ -4064,11 +4073,11 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                                              'Inspect at 100% for actual pixels; Back returns to Overview.')
         elif self._screen_emulation_id != NONE_PROFILE_ID:
             self.live_preview_status.setText(
-                'Kobo Libra Colour is selected; simulation appears in single-page Detail Preview.')
+                tr('Kobo Libra Colour is selected; simulation appears in single-page Detail Preview.'))
         else:
             self.live_preview_status.setText(
-                'Click a page for full-quality inspection. Overview is a reduced-resolution representation.')
-        self.progress_text.setText('Live Preview ready.')
+                tr('Click a page for full-quality inspection. Overview is a reduced-resolution representation.'))
+        self.progress_text.setText(tr('Live Preview ready.'))
         if self._detail_page and data.get('dark_status'):
             self.live_preview_status.setText(data['dark_status'])
         settings = data['processing']
@@ -4078,10 +4087,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def _on_processing_failed(self, message, token, key):
         if not self._processing_result_current(token, key): return
-        self.live_preview_status.setText(f'Local preview update failed: {message}. Refresh Preview to retry.')
+        self.live_preview_status.setText(tr('Local preview update failed: {}. Refresh Preview to retry.').format(message))
         if self._detail_viewer is not None:
-            self._detail_viewer.dimensions.setText('Local update failed; previous completed image retained.')
-        self.add_log(f'Local processing preview failed: {message}')
+            self._detail_viewer.dimensions.setText(tr('Local update failed; previous completed image retained.'))
+        self.add_log(tr('Local processing preview failed: {}').format(message))
 
     def _processing_finished(self, worker):
         if self._processing_worker is worker:
@@ -4122,13 +4131,13 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                         'Rendering selected page with eReader simulation…')
                 else:
                     self._detail_viewer.dimensions.setText(
-                        'Rendering selected page; previous device preview retained…')
+                        tr('Rendering selected page; previous device preview retained…'))
             else:
                 provisional = self._overview_images.get(page)
                 if provisional is not None:
                     self._detail_viewer.set_image(provisional, self._overview_dimensions.get(page), provisional=True)
                 else:
-                    self._detail_viewer.dimensions.setText('Rendering selected page locally; previous image retained…')
+                    self._detail_viewer.dimensions.setText(tr('Rendering selected page locally; previous image retained…'))
         self._schedule_processing_render(immediate=True)
 
     def _detail_closed(self, viewer):
@@ -4141,9 +4150,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if self._overview_dirty: self._schedule_processing_render()
             elif self._screen_emulation_id != NONE_PROFILE_ID:
                 self.live_preview_status.setText(
-                    'Kobo Libra Colour is selected; simulation appears in single-page Detail Preview.')
+                    tr('Kobo Libra Colour is selected; simulation appears in single-page Detail Preview.'))
             else:
-                self.live_preview_status.setText('Click a page for full-quality inspection.')
+                self.live_preview_status.setText(tr('Click a page for full-quality inspection.'))
         viewer.deleteLater()
 
     def _clear_detail_preview(self):
@@ -4350,7 +4359,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         )
 
     def _promote_publication_manifest(self, builder):
-        preferred_language=(self.language.currentData() if hasattr(self,'language') else '') or self._pending_search_language or prefs['language']
+        preferred_language=(self.language.currentData() if hasattr(self,'language') else '') or self._pending_search_language or reading_language()
         manifest=builder.build(preferred_language)
         generation=getattr(self,'_workflow_inventory_generation',-1)
         if not self.workflow_state.apply_publication_manifest(generation,manifest):
@@ -4454,14 +4463,11 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._set_selected_inventory_count(len(rows))
         self._log_publication_projection(projection)
         if rows:
-            self.meta_summary.setText(
-                f'{len(rows)} chapter' + ('' if len(rows) == 1 else 's') +
-                f' available in {self.language.currentText()}.'
-            )
-            self.add_log(f'Chapter browser ready: {len(rows)} chapters in {self.language.currentText()}.')
+            self.meta_summary.setText(f"{tr('Downloadable chapters')}: {len(rows)} · {self.language.currentText()}")
+            self.add_log(tr('Chapter browser ready: {} chapters in {}.').format(len(rows), self.language.currentText()))
         else:
             message=(self._chapter_acquisition_error or
-                     'No downloadable chapters were found for Chapter mode.')
+                     tr('No downloadable chapters were found for Chapter mode.'))
             self.meta_summary.setText(message); self._show_volume_empty_message(message)
         return True
 
@@ -4518,7 +4524,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.volume_list.setEnabled(True); self.volume_count_label.clear()
         self.select_all_btn.setEnabled(False); self.clear_volume_btn.setEnabled(False)
         self.preview_btn.setEnabled(False); self.start.setEnabled(False); self.end.setEnabled(False)
-        self.range_hint.setText('Loading downloadable volume information…')
+        self.range_hint.setText(tr('Loading downloadable volume information…'))
         self._set_selected_inventory_count(0)
 
     def _show_pending_volume_resolution(self):
@@ -4541,7 +4547,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             count=len(native); self.volume_count_label.setText(
                 f'{count} volume' + ('' if count == 1 else 's') + ' · Finding additional volumes…'
             )
-            self.range_hint.setText('Native volumes are selectable; additional grouping is still resolving.')
+            self.range_hint.setText(tr('Native volumes are selectable; additional grouping is still resolving.'))
         else:
             self._current_plan=None; self._download_language_valid=False
             self._selected_volumes.clear(); self._standalone_selected=False
@@ -4556,10 +4562,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 )
             finally:
                 self._volume_check_syncing=False
-            self.volume_list.setEnabled(True); self.volume_count_label.setText('Resolving volumes…')
+            self.volume_list.setEnabled(True); self.volume_count_label.setText(tr('Resolving volumes…'))
             self.select_all_btn.setEnabled(False); self.clear_volume_btn.setEnabled(False)
             self.start.setEnabled(False); self.end.setEnabled(False)
-            self.range_hint.setText('Volume grouping is still resolving…')
+            self.range_hint.setText(tr('Volume grouping is still resolving…'))
             # The redesigned inventory state owns progress presentation. This
             # legacy label is detached from the hero's foreground layout.
             self.selected_inventory_summary.clear()
@@ -4654,7 +4660,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         return dict(work=dict(canonical_identity=self._selected_work_id,title=metadata.get('title') or '',
             aliases=aliases,creator=metadata.get('author') or '',creator_source='provider',
             language=self._pending_search_language or ''),edition=self._selected_edition,
-            language=self.language.currentData() or self._pending_search_language or prefs['language'],
+            language=self.language.currentData() or self._pending_search_language or reading_language(),
             source_id=self.current_source_id,source_name=self.current_source.display_name,
             source_url=self.current_manga_url,mode=self.workflow_mode,
             chapters=tuple(dict(r) for r in (self._volume_acquisition_items if self.workflow_mode=='volume'
@@ -5019,7 +5025,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.stage_labels = self.header.stepper.labels
         self.header.stepper.stage_requested.connect(self._navigate_stage)
         self.setWindowIcon(self.header.app_icon)
-        self.setWindowTitle(f'MangaAnkā {SHORT_VERSION_LABEL} for calibre')
+        self.setWindowTitle(tr('MangaAnkā {} for calibre').format(SHORT_VERSION_LABEL))
         self.footer = self.anka_shell.footer
         shell = self.footer.stack
         self.stage_stack=CurrentStageStack()
@@ -5039,7 +5045,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         lv.addLayout(search_col,1)
         search_top = QWidget()
         search_top_l = QVBoxLayout(search_top); search_top_l.setContentsMargins(0,0,0,0); search_top_l.setSpacing(7)
-        mode_label=QLabel('Mode'); mode_label.setStyleSheet('font-size:11px; font-weight:700; color:#D8D8D8;')
+        mode_label=QLabel(tr('Mode')); mode_label.setStyleSheet('font-size:11px; font-weight:700; color:#D8D8D8;')
         mode_row=QHBoxLayout(); mode_row.addWidget(mode_label)
         self._mode_row = mode_row
         self.volume_mode_btn=QPushButton('Volume'); self.chapter_mode_btn=QPushButton('Chapter')
@@ -5055,7 +5061,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         mode_row.addWidget(self.volume_mode_btn); mode_row.addWidget(self.chapter_mode_btn); mode_row.addStretch(1); search_top_l.addLayout(mode_row)
         search_label=QLabel('Search'); search_label.setStyleSheet('font-size:11px; font-weight:700; color:#D8D8D8;'); search_top_l.addWidget(search_label)
         search_row = QHBoxLayout()
-        self.search_box = QLineEdit(); self.search_box.setPlaceholderText('Search manga sources...')
+        self.search_box = QLineEdit(); self.search_box.setPlaceholderText(tr('Search manga sources...'))
         self.search_box.textChanged.connect(self.workflow_state.set_pending_query)
         self.search_btn = QPushButton('Search'); self.search_btn.setObjectName('secondaryAction'); self.search_btn.clicked.connect(lambda: self.search_mangadex(True))
         self.search_box.returnPressed.connect(lambda: self.search_mangadex(True))
@@ -5064,7 +5070,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.prefer_colored.setChecked(bool(prefs['prefer_colored']))
         self.prefer_colored.toggled.connect(self._prefer_colored_changed)
         search_row.addWidget(self.search_box,1); search_row.addWidget(self.search_btn); search_top_l.addLayout(search_row)
-        language_row=QHBoxLayout(); self.download_language_label=QLabel('Download Language')
+        language_row=QHBoxLayout(); self.download_language_label=QLabel(tr('Download Language'))
         self.language=CappedComboBox(max_popup_rows=12); populate_download_languages(self.language, available=None, preferred=prefs['language'])
         language_row.addWidget(self.download_language_label); language_row.addWidget(self.language,1)
         search_top_l.addLayout(language_row)
@@ -5074,15 +5080,15 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         search_top_l.addWidget(self.mode_helper)
 
         direct_label=QLabel('Direct Link'); direct_label.setStyleSheet('font-size:11px; font-weight:700; color:#D8D8D8;'); search_top_l.addWidget(direct_label)
-        urlrow=QHBoxLayout(); self.url = QLineEdit(); self.url.setPlaceholderText('Paste a supported manga link...')
-        self.load_btn = QPushButton('Load'); self.load_btn.setObjectName('secondaryAction'); self.load_btn.clicked.connect(self.load_metadata); self.url.returnPressed.connect(self.load_metadata)
+        urlrow=QHBoxLayout(); self.url = QLineEdit(); self.url.setPlaceholderText(tr('Paste a supported manga link...'))
+        self.load_btn = QPushButton(tr('Load')); self.load_btn.setObjectName('secondaryAction'); self.load_btn.clicked.connect(self.load_metadata); self.url.returnPressed.connect(self.load_metadata)
         urlrow.addWidget(self.url,1); urlrow.addWidget(self.load_btn); search_top_l.addLayout(urlrow)
         self._search_top_panel = search_top
         search_col.addWidget(search_top)
 
         search_results_header=QWidget(); search_results_header.setMinimumHeight(36)
         search_results_head=QHBoxLayout(search_results_header); search_results_head.setContentsMargins(0,0,0,0); search_results_head.setSpacing(6)
-        self.search_results_label=QLabel('Search Results'); self.search_results_label.setStyleSheet('font-size:11px; font-weight:700; color:#D8D8D8;')
+        self.search_results_label=QLabel(tr('Search Results')); self.search_results_label.setStyleSheet('font-size:11px; font-weight:700; color:#D8D8D8;')
         search_results_head.addWidget(self.search_results_label)
         self.source_status_host=QWidget(); self.source_status_layout=QHBoxLayout(self.source_status_host); self.source_status_layout.setContentsMargins(0,0,0,0); self.source_status_layout.setSpacing(4)
         search_results_head.addWidget(self.source_status_host); search_results_head.addStretch(1); search_col.addWidget(search_results_header)
@@ -5099,7 +5105,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         # or appearing underneath the button when the window is vertically tight.
         search_footer=QWidget(); search_footer.setMinimumHeight(54)
         search_footer_l=QVBoxLayout(search_footer); search_footer_l.setContentsMargins(0,7,0,7); search_footer_l.setSpacing(0)
-        self.show_more_btn=QPushButton('Show More Results'); self.show_more_btn.setObjectName('tertiaryAction'); self.show_more_btn.setMinimumHeight(32); self.show_more_btn.setVisible(False); self.show_more_btn.clicked.connect(self._show_more_search_results)
+        self.show_more_btn=QPushButton(tr('Show More Results')); self.show_more_btn.setObjectName('tertiaryAction'); self.show_more_btn.setMinimumHeight(32); self.show_more_btn.setVisible(False); self.show_more_btn.clicked.connect(self._show_more_search_results)
         search_footer_l.addWidget(self.show_more_btn)
         search_col.addWidget(search_footer)
         discovery.addWidget(search_page,1)
@@ -5118,10 +5124,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         # never an overlay that may consume this button's hit area.
         selected_top_l.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
         self.title=QLineEdit(); self.author=QLineEdit(); self.series=QLineEdit(); self.title.hide(); self.author.hide(); self.series.hide()
-        self.alt_titles_btn=QPushButton('Alternate Title...'); self.alt_titles_btn.setObjectName('tertiaryAction'); self.alt_titles_btn.setMinimumHeight(32); self.alt_titles_btn.setEnabled(False); self.alt_titles_btn.setVisible(False); self.alt_titles_btn.clicked.connect(self.choose_alternate_title)
+        self.alt_titles_btn=QPushButton(tr('Alternate Title...')); self.alt_titles_btn.setObjectName('tertiaryAction'); self.alt_titles_btn.setMinimumHeight(32); self.alt_titles_btn.setEnabled(False); self.alt_titles_btn.setVisible(False); self.alt_titles_btn.clicked.connect(self.choose_alternate_title)
         self.selected_cover=CoverLoadingLabel(); self.selected_cover.setFixedSize(150,210); self.selected_cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.selected_cover.setStyleSheet(COVER_PLACEHOLDER_STYLE); self.selected_cover.setVisible(False)
-        self.selected_title=QLabel('No manga selected'); self.selected_title.setWordWrap(True); self.selected_title.setAlignment(Qt.AlignmentFlag.AlignCenter); self.selected_title.setStyleSheet('font-size:12px; font-weight:600; color:#AAB8BD;')
+        self.selected_title=QLabel(tr('No manga selected')); self.selected_title.setWordWrap(True); self.selected_title.setAlignment(Qt.AlignmentFlag.AlignCenter); self.selected_title.setStyleSheet('font-size:12px; font-weight:600; color:#AAB8BD;')
         self.selected_author=QLabel(''); self.selected_author.setStyleSheet(HELPER_STYLE)
         self.selected_rating=QLabel(''); self.selected_rating.setStyleSheet('color:#D7B06A; font-size:10px; font-weight:700;')
         self.selected_rating.setVisible(False)
@@ -5132,7 +5138,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.selected_tags=QLabel(''); self.selected_tags.setWordWrap(False); self.selected_tags.setStyleSheet(text_style(9)); self.selected_tags.setVisible(False)
         self.edition_badge_host=QWidget(); self.edition_badge_layout=QHBoxLayout(self.edition_badge_host); self.edition_badge_layout.setContentsMargins(0,0,0,0)
         self.edition_badge_host.setVisible(False)
-        self.availability_badge=QLabel('Unavailable'); self.availability_badge.setAlignment(Qt.AlignmentFlag.AlignCenter); self.availability_badge.setVisible(False)
+        self.availability_badge=QLabel(tr('Unavailable')); self.availability_badge.setAlignment(Qt.AlignmentFlag.AlignCenter); self.availability_badge.setVisible(False)
         self.availability_badge.setStyleSheet('color:#B7BBC0; border:1px solid #555B61; border-radius:7px; background:#151719; padding:2px 7px; font-weight:700; font-size:11px;')
         selected=QHBoxLayout(); selected.setContentsMargins(0,0,0,0); selected.addWidget(self.selected_cover)
         seltext=QVBoxLayout(); seltext.setContentsMargins(0,0,0,0); seltext.addWidget(self.selected_title); seltext.addWidget(self.selected_author); seltext.addWidget(self.selected_rating)
@@ -5149,8 +5155,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         vols_header=QWidget(); vols_header.setMinimumHeight(36)
         vols_head=QHBoxLayout(vols_header); vols_head.setContentsMargins(0,0,0,0); vols_head.setSpacing(6); self.inventory_heading=self.heading('Manga'); vols_head.addWidget(self.inventory_heading); vols_head.addStretch(1)
         self.volume_count_label=QLabel(''); self.volume_count_label.setStyleSheet(text_style(11)); vols_head.addWidget(self.volume_count_label)
-        self.select_all_btn=QPushButton('Select All'); self.select_all_btn.setObjectName('tertiaryAction'); self.select_all_btn.setEnabled(False); self.select_all_btn.clicked.connect(self._select_all_inventory)
-        self.clear_volume_btn=QPushButton('Clear'); self.clear_volume_btn.setObjectName('tertiaryAction'); self.clear_volume_btn.setEnabled(False); self.clear_volume_btn.clicked.connect(self._clear_inventory_selection)
+        self.select_all_btn=QPushButton(tr('Select All')); self.select_all_btn.setObjectName('tertiaryAction'); self.select_all_btn.setEnabled(False); self.select_all_btn.clicked.connect(self._select_all_inventory)
+        self.clear_volume_btn=QPushButton(tr('Clear')); self.clear_volume_btn.setObjectName('tertiaryAction'); self.clear_volume_btn.setEnabled(False); self.clear_volume_btn.clicked.connect(self._clear_inventory_selection)
         vols_head.addWidget(self.select_all_btn); vols_head.addWidget(self.clear_volume_btn); selected_col.addWidget(vols_header)
         self.volume_list=QListWidget(); self.volume_list.setMinimumHeight(185); self.volume_list.setEnabled(False)
         self.volume_list.setSpacing(3); self.volume_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel); self.volume_list.verticalScrollBar().setSingleStep(18)
@@ -5182,9 +5188,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             sections_layout.addWidget(widget)
             return widget.content
         cv = section('Reading & Layout')
-        cv.addWidget(QLabel('Output Layout'))
+        cv.addWidget(QLabel(tr('Output Layout')))
         choices=QHBoxLayout(); choices.setSpacing(7)
-        self.portrait_btn=QPushButton('PORTRAIT\nIndividual Pages'); self.portrait_btn.setObjectName('layoutChoice'); self.portrait_btn.setCheckable(True)
+        self.portrait_btn=QPushButton(tr('PORTRAIT\nIndividual Pages')); self.portrait_btn.setObjectName('layoutChoice'); self.portrait_btn.setCheckable(True)
         self.landscape_btn=LeftShiftIconButton('LANDSCAPE\nPaired Pages',icon_left_shift=5); self.landscape_btn.setObjectName('layoutChoice'); self.landscape_btn.setCheckable(True)
         self.portrait_btn.setIcon(self._layout_icon(False)); self.landscape_btn.setIcon(self._layout_icon(True)); self.portrait_btn.setIconSize(QSize(38,28)); self.landscape_btn.setIconSize(QSize(36,36))
         choices.addWidget(self.portrait_btn,1); choices.addWidget(self.landscape_btn,1); cv.addLayout(choices)
@@ -5193,16 +5199,16 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.portrait_btn.clicked.connect(lambda: self._choose_layout('original_pages'))
         self.landscape_btn.clicked.connect(lambda: self._choose_layout('paired_landscape'))
 
-        self.reading_direction_label=QLabel('Reading Direction')
+        self.reading_direction_label=QLabel(tr('Reading Direction'))
         self.reading_direction=QComboBox(); self.reading_direction.addItem('Right to Left (Manga)','rtl'); self.reading_direction.addItem('Left to Right','ltr')
         rdi=self.reading_direction.findData(prefs['reading_direction']); self.reading_direction.setCurrentIndex(max(0,rdi))
         cv.addWidget(self.reading_direction_label); cv.addWidget(self.reading_direction)
         cv = section('Page Framing')
         framing_row = QHBoxLayout()
-        framing_row.addWidget(QLabel('Preset'))
+        framing_row.addWidget(QLabel(tr('Preset')))
         self.framing_preset = QComboBox(); self.framing_preset.setAccessibleName('Page Framing Preset')
-        self.save_framing_preset = QPushButton('Save Preset…')
-        self.manage_framing_presets = QPushButton('Manage')
+        self.save_framing_preset = QPushButton(tr('Save Preset…'))
+        self.manage_framing_presets = QPushButton(tr('Manage'))
         for button in (self.save_framing_preset, self.manage_framing_presets): button.setObjectName('tertiaryAction')
         framing_row.addWidget(self.framing_preset, 1)
         framing_row.addWidget(self.save_framing_preset); framing_row.addWidget(self.manage_framing_presets)
@@ -5212,9 +5218,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.framing_preset_menu.aboutToShow.connect(self._rebuild_framing_preset_menu)
         self.save_framing_preset.clicked.connect(lambda: self._edit_framing_preset())
         framing_labels = QHBoxLayout()
-        framing_labels.addWidget(QLabel('Zoom Out')); framing_labels.addStretch(1)
+        framing_labels.addWidget(QLabel(tr('Zoom Out'))); framing_labels.addStretch(1)
         framing_labels.addWidget(QLabel('Default')); framing_labels.addStretch(1)
-        framing_labels.addWidget(QLabel('Zoom In')); cv.addLayout(framing_labels)
+        framing_labels.addWidget(QLabel(tr('Zoom In'))); cv.addLayout(framing_labels)
         self.page_framing = QSlider(Qt.Orientation.Horizontal)
         self.page_framing.setRange(-100, 100); self.page_framing.setValue(0)
         self.page_framing.setAccessibleName('Page Framing')
@@ -5223,7 +5229,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         cv.addWidget(self.page_framing); cv.addWidget(self.page_framing_status)
         self.gutter_controls = QWidget()
         gutter_row = QHBoxLayout(self.gutter_controls); gutter_row.setContentsMargins(0, 0, 0, 0)
-        gutter_row.addWidget(QLabel('Gutter'))
+        gutter_row.addWidget(QLabel(tr('Gutter')))
         gutter_row.addWidget(QLabel('0'))
         self.page_gutter = QSlider(Qt.Orientation.Horizontal)
         self.page_gutter.setRange(0, 80); self.page_gutter.setAccessibleName('Landscape Gutter')
@@ -5242,15 +5248,15 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         cv = section('Image Adjustments')
         adjustment_header = QHBoxLayout()
         adjustment_header.addStretch(1)
-        self.processing_reset = QPushButton('Reset'); self.processing_reset.setObjectName('tertiaryAction')
+        self.processing_reset = QPushButton(tr('Reset')); self.processing_reset.setObjectName('tertiaryAction')
         self.processing_reset.clicked.connect(self._reset_processing)
         adjustment_header.addWidget(self.processing_reset); cv.addLayout(adjustment_header)
         preset_row=QHBoxLayout(); preset_row.setSpacing(7)
-        preset_label=QLabel('Preset')
+        preset_label=QLabel(tr('Preset'))
         self.processing_preset=QComboBox(); self.processing_preset.setAccessibleName('Processing Preset')
         preset_label.setBuddy(self.processing_preset)
-        self.save_processing_preset=QPushButton('Save Preset…'); self.save_processing_preset.setObjectName('tertiaryAction')
-        self.manage_processing_presets=QPushButton('Manage'); self.manage_processing_presets.setObjectName('tertiaryAction')
+        self.save_processing_preset=QPushButton(tr('Save Preset…')); self.save_processing_preset.setObjectName('tertiaryAction')
+        self.manage_processing_presets=QPushButton(tr('Manage')); self.manage_processing_presets.setObjectName('tertiaryAction')
         self.processing_preset_menu=QMenu(self.manage_processing_presets)
         self.manage_processing_presets.setMenu(self.processing_preset_menu)
         self.processing_preset_menu.aboutToShow.connect(self._rebuild_processing_preset_menu)
@@ -5279,7 +5285,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             slider.sliderReleased.connect(self._flush_processing_render)
         self._update_processing_labels()
         cv = section('Tone & Color')
-        cv.addWidget(QLabel('Grayscale'))
+        cv.addWidget(QLabel(tr('Grayscale')))
         grayscale_row = QHBoxLayout()
         self.grayscale_off = QPushButton('Off'); self.grayscale_on = QPushButton('On')
         for button in (self.grayscale_off, self.grayscale_on):
@@ -5290,7 +5296,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.grayscale_off.clicked.connect(lambda: self._choose_grayscale(False))
         self.grayscale_on.clicked.connect(lambda: self._choose_grayscale(True))
         cv.addLayout(grayscale_row)
-        cv.addWidget(QLabel('Dark Page Inversion'))
+        cv.addWidget(QLabel(tr('Dark Page Inversion')))
         dark_row = QHBoxLayout()
         self.dark_mode_off = QPushButton('Off'); self.dark_mode_on = QPushButton('On')
         for button in (self.dark_mode_off, self.dark_mode_on):
@@ -5319,7 +5325,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.dither_strength.setRange(0, 200); self.dither_strength.setSingleStep(5); self.dither_strength.setPageStep(5)
         self.dither_strength.setValue(100)
         self.dither_strength_value = QLabel('100%')
-        cv.addWidget(QLabel('Dither Strength'))
+        cv.addWidget(QLabel(tr('Dither Strength')))
         strength_row = QHBoxLayout(); strength_row.addWidget(self.dither_strength, 1); strength_row.addWidget(self.dither_strength_value)
         cv.addLayout(strength_row)
         self.dither_strength.valueChanged.connect(self._processing_changed)
@@ -5333,23 +5339,23 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         for card in (settings_left, live_right):
             card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         live_layout.addWidget(self.heading('Live eReader Preview'))
-        preview_description = QLabel('Inspect a small reading-page sample. Simulation affects only this preview.')
+        preview_description = QLabel(tr('Inspect a small reading-page sample. Simulation affects only this preview.'))
         preview_description.setWordWrap(True); preview_description.setStyleSheet(text_style(12))
         live_layout.addWidget(preview_description)
         simulator_row=QHBoxLayout(); simulator_row.setContentsMargins(0,0,0,0)
-        simulator_row.addWidget(QLabel('eReader Sim'))
+        simulator_row.addWidget(QLabel(tr('eReader Sim')))
         self.screen_emulation=QComboBox(); self.screen_emulation.setAccessibleName('eReader Sim')
         self.screen_emulation.addItem('Off',NONE_PROFILE_ID)
         self.screen_emulation.addItem('Kobo Libra Colour',KOBO_LIBRA_COLOUR_PROFILE_ID)
         simulator_row.addWidget(self.screen_emulation,1)
         live_layout.addLayout(simulator_row)
         self.screen_emulation.currentIndexChanged.connect(self._screen_emulation_changed)
-        self.live_preview_status=QLabel('Preview loads automatically when reading pages are available.')
+        self.live_preview_status=QLabel(tr('Preview loads automatically when reading pages are available.'))
         self.live_preview_status.setWordWrap(True); self.live_preview_status.setStyleSheet(text_style(12))
         live_layout.addWidget(self.live_preview_status)
-        self.pairing_preview_btn=QPushButton('Refresh Preview'); self.pairing_preview_btn.setObjectName('secondaryAction'); self.pairing_preview_btn.setEnabled(False); self.pairing_preview_btn.clicked.connect(self.open_pairing_preview)
+        self.pairing_preview_btn=QPushButton(tr('Refresh Preview')); self.pairing_preview_btn.setObjectName('secondaryAction'); self.pairing_preview_btn.setEnabled(False); self.pairing_preview_btn.clicked.connect(self.open_pairing_preview)
         live_layout.addWidget(self.pairing_preview_btn,0,Qt.AlignmentFlag.AlignLeft)
-        self.live_preview_empty=QLabel('No preview sample loaded.\n\nPreview is never required to continue.')
+        self.live_preview_empty=QLabel(tr('No preview sample loaded.') + '\n\n' + tr('Preview is never required to continue.'))
         self.live_preview_empty.setAlignment(Qt.AlignmentFlag.AlignCenter); self.live_preview_empty.setWordWrap(True)
         self.live_preview_empty.setMinimumHeight(220); set_role(self.live_preview_empty, 'empty')
         self.live_preview_stack = QStackedWidget()
@@ -5376,7 +5382,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         bcv=QVBoxLayout(settings_right); bcv.setContentsMargins(16,16,16,16); bcv.setSpacing(10)
         bcv.addWidget(self.heading('Book Creation & Metadata'))
         self.chapter_output_widget=QWidget(); chapter_output_layout=QVBoxLayout(self.chapter_output_widget); chapter_output_layout.setContentsMargins(0,0,0,0); chapter_output_layout.setSpacing(6)
-        chapter_output_layout.addWidget(QLabel('Chapter Output'))
+        chapter_output_layout.addWidget(QLabel(tr('Chapter Output')))
         self.chapter_output_combo=QComboBox()
         self.chapter_output_combo.addItem('Group selected chapters by volume', ChapterOutputMode.DETECTED_VOLUMES.value)
         self.chapter_output_combo.addItem('Group selected chapters manually', ChapterOutputMode.MANUAL_VOLUMES.value)
@@ -5386,21 +5392,21 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.chapter_output_reason=QLabel(''); self.chapter_output_reason.setWordWrap(True); self.chapter_output_reason.setStyleSheet(text_style(11))
         chapter_output_layout.addWidget(self.chapter_output_reason)
         manual_summary_row=QHBoxLayout(); self.manual_group_summary=QLabel(''); self.manual_group_summary.setStyleSheet(text_style(11))
-        self.edit_manual_groups_btn=QPushButton('Edit Groups'); self.edit_manual_groups_btn.setObjectName('tertiaryAction'); self.edit_manual_groups_btn.clicked.connect(self._edit_manual_groups)
+        self.edit_manual_groups_btn=QPushButton(tr('Edit Groups')); self.edit_manual_groups_btn.setObjectName('tertiaryAction'); self.edit_manual_groups_btn.clicked.connect(self._edit_manual_groups)
         manual_summary_row.addWidget(self.manual_group_summary,1); manual_summary_row.addWidget(self.edit_manual_groups_btn)
         chapter_output_layout.addLayout(manual_summary_row)
         self.chapter_output_widget.setVisible(False); bcv.addWidget(self.chapter_output_widget)
-        self.volume_output_note=QLabel('Selected volumes will be created as individual CBZ files.')
-        format_row=QHBoxLayout(); format_row.addWidget(QLabel('Output Format'))
+        self.volume_output_note=QLabel(tr('Selected volumes will be created as individual CBZ files.'))
+        format_row=QHBoxLayout(); format_row.addWidget(QLabel(tr('Output Format')))
         self.output_format=QComboBox()
-        self.output_format.addItem('CBZ','cbz'); self.output_format.addItem('PDF','pdf')
+        self.output_format.addItem('CBZ','cbz'); self.output_format.addItem('PDF','pdf'); self.output_format.addItem('EPUB','epub')
         self.output_format.setCurrentIndex(max(0,self.output_format.findData(prefs.get('output_format','cbz'))))
         format_row.addWidget(self.output_format,1); bcv.addLayout(format_row)
         self.output_format.currentIndexChanged.connect(self._output_format_changed)
         self.volume_output_note.setWordWrap(True); self.volume_output_note.setStyleSheet(text_style(12))
         bcv.addWidget(self.volume_output_note)
-        self.covers=QCheckBox('Use source volume cover in Calibre metadata'); self.covers.setChecked(prefs['include_volume_covers'])
-        self.pad=QCheckBox('Zero-pad volume numbers (Recommended)'); self.pad.setChecked(prefs['zero_pad'])
+        self.covers=QCheckBox(tr('Use source volume cover in Calibre metadata')); self.covers.setChecked(prefs['include_volume_covers'])
+        self.pad=QCheckBox(tr('Zero-pad volume numbers (Recommended)')); self.pad.setChecked(prefs['zero_pad'])
         for metadata_field in (self.title,self.series,self.author):
             metadata_field.setMinimumWidth(0)
             metadata_field.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
@@ -5409,19 +5415,19 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         metadata_form.addRow('Title',self.title); metadata_form.addRow('Series',self.series); metadata_form.addRow('Author',self.author)
         self.title.show(); self.series.show(); self.author.show(); bcv.addLayout(metadata_form)
         metadata_actions=QHBoxLayout()
-        self.apply_metadata_btn=QPushButton('Apply Metadata'); self.apply_metadata_btn.setObjectName('secondaryAction'); self.apply_metadata_btn.setEnabled(False); self.apply_metadata_btn.clicked.connect(self.apply_metadata)
-        self.metadata_pending_label=QLabel('Metadata applied'); self.metadata_pending_label.setStyleSheet(text_style(11))
+        self.apply_metadata_btn=QPushButton(tr('Apply Metadata')); self.apply_metadata_btn.setObjectName('secondaryAction'); self.apply_metadata_btn.setEnabled(False); self.apply_metadata_btn.clicked.connect(self.apply_metadata)
+        self.metadata_pending_label=QLabel(tr('Metadata applied')); self.metadata_pending_label.setStyleSheet(text_style(11))
         metadata_actions.addWidget(self.apply_metadata_btn); metadata_actions.addWidget(self.metadata_pending_label); metadata_actions.addStretch(1)
         bcv.addLayout(metadata_actions)
         bcv.addWidget(self.alt_titles_btn); bcv.addWidget(self.covers); bcv.addWidget(self.pad)
         cover_row=QHBoxLayout()
-        cover_row.addWidget(QLabel('Cover mode'))
+        cover_row.addWidget(QLabel(tr('Cover mode')))
         self.cover_mode=QComboBox()
         for label, value in COVER_MODES: self.cover_mode.addItem(label,value)
         self.cover_mode.setCurrentIndex(max(0,self.cover_mode.findData(prefs.get('cover_mode','keep'))))
         self.cover_mode.setAccessibleDescription('Calibre metadata cover only. Manga pages are unchanged.')
         cover_row.addWidget(self.cover_mode,1)
-        self.cover_preview_btn=QPushButton('Preview Cover'); self.cover_preview_btn.setObjectName('secondaryAction')
+        self.cover_preview_btn=QPushButton(tr('Preview Cover')); self.cover_preview_btn.setObjectName('secondaryAction')
         self.cover_preview_btn.setAccessibleDescription('Preview the selected row in Final Outputs.')
         self.cover_preview_btn.clicked.connect(self._show_cover_preview)
         cover_row.addWidget(self.cover_preview_btn)
@@ -5431,10 +5437,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         bcv.addWidget(self.cover_mode_note)
         self._sync_cover_mode_controls()
         self.cover_mode.currentIndexChanged.connect(self._cover_mode_changed)
-        dest=QLabel('Calibre library\n'+self.destination.identity.path)
+        dest=QLabel(tr('Calibre library')+'\n'+self.destination.identity.path)
         dest.setWordWrap(True); dest.setStyleSheet('color:#A8A8A8; padding-top:4px;')
-        bcv.addWidget(QLabel('Destination')); bcv.addWidget(dest)
-        self.rebuild_finalization_btn=QPushButton('Refresh Final Outputs'); self.rebuild_finalization_btn.setObjectName('secondaryAction'); self.rebuild_finalization_btn.setVisible(False); self.rebuild_finalization_btn.clicked.connect(self.continue_preview)
+        bcv.addWidget(QLabel(tr('Destination'))); bcv.addWidget(dest)
+        self.rebuild_finalization_btn=QPushButton(tr('Refresh Final Outputs')); self.rebuild_finalization_btn.setObjectName('secondaryAction'); self.rebuild_finalization_btn.setVisible(False); self.rebuild_finalization_btn.clicked.connect(self.continue_preview)
         bcv.addWidget(self.rebuild_finalization_btn,0,Qt.AlignmentFlag.AlignLeft); bcv.addStretch(1)
         review_left=self._card(clear_focus=True); review_left.setObjectName('finalizationPanel')
         rv=QVBoxLayout(review_left); rv.setContentsMargins(16,16,16,16); rv.setSpacing(8)
@@ -5443,19 +5449,19 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         preview_title=self.heading('Final Outputs')
         preview_head.addWidget(preview_title,0,Qt.AlignmentFlag.AlignTop); preview_head.addStretch(1)
         rv.addWidget(preview_header_box)
-        self.preview_summary=QLabel('Final Outputs will be prepared after Next: Finalization.')
+        self.preview_summary=QLabel(tr('Final Outputs will be prepared after Next: Finalization.'))
         self.preview_summary.setWordWrap(True); self.preview_summary.setMaximumHeight(86); self.preview_summary.setAlignment(Qt.AlignmentFlag.AlignTop); self.preview_summary.setStyleSheet('color:#B8B8B8;')
         rv.addWidget(self.preview_summary)
         self.catalog_review = CatalogReview(self._catalog_mapping_changed, self)
         rv.addWidget(self.catalog_review)
-        self.renumber_outputs_btn=QPushButton('Set Series Numbers…')
+        self.renumber_outputs_btn=QPushButton(tr('Set Series Numbers…'))
         self.renumber_outputs_btn.setToolTip('Change the numbers of books checked in the Use column. Preview changes before applying.')
         self.renumber_outputs_btn.clicked.connect(self._renumber_outputs)
-        self.edit_output_metadata_btn=QPushButton('Edit Selected Book…')
+        self.edit_output_metadata_btn=QPushButton(tr('Edit Selected Book…'))
         self.edit_output_metadata_btn.clicked.connect(self._edit_output_metadata)
         metadata_actions=QHBoxLayout(); metadata_actions.addWidget(self.renumber_outputs_btn); metadata_actions.addWidget(self.edit_output_metadata_btn); metadata_actions.addStretch(1)
         rv.addLayout(metadata_actions)
-        self.preview_table=QTableWidget(0,8); self.preview_table.setObjectName('finalOutputs'); self.preview_table.setHorizontalHeaderLabels(['Use','Cover','Format','Series #','Title','Source','Pages','Status'])
+        self.preview_table=QTableWidget(0,8); self.preview_table.setObjectName('finalOutputs'); self.preview_table.setHorizontalHeaderLabels([tr(label) for label in ('Use','Cover','Format','Series #','Title','Source','Pages','Status')])
         self.preview_table.setEditTriggers(QTableWidget.EditTrigger.DoubleClicked | QTableWidget.EditTrigger.EditKeyPressed); self.preview_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.preview_table.cellClicked.connect(self._review_focus_changed)
         self.preview_table.itemChanged.connect(self.preview_selection_changed)
@@ -5489,12 +5495,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         # Finalization, and download work use a separate strip in the same card.
         self.progress_card=self._card(); pv=QVBoxLayout(self.progress_card); pv.setContentsMargins(12,7,12,8); pv.setSpacing(5)
         self.search_progress_widget=QWidget(); search_progress_layout=QVBoxLayout(self.search_progress_widget); search_progress_layout.setContentsMargins(0,0,0,0); search_progress_layout.setSpacing(5)
-        search_statrow=QHBoxLayout(); self.search_progress_text=ElidedSummary(); self.search_progress_text.setText('Search ready'); self.search_progress_text.setStyleSheet(text_style(11))
+        search_statrow=QHBoxLayout(); self.search_progress_text=ElidedSummary(); self.search_progress_text.setText(tr('Search ready')); self.search_progress_text.setStyleSheet(text_style(11))
         search_statrow.addWidget(self.search_progress_text); search_statrow.addStretch(1); search_progress_layout.addLayout(search_statrow)
         self.search_progress=MangaNanaProgressBar(); self.search_progress.setRange(0,1); self.search_progress.setValue(0); self.search_progress.setTextVisible(False); self.search_progress.setVisible(False); search_progress_layout.addWidget(self.search_progress)
         self.search_progress_widget.setVisible(False); pv.addWidget(self.search_progress_widget)
         self.work_progress_widget=QWidget(); work_layout=QVBoxLayout(self.work_progress_widget); work_layout.setContentsMargins(0,3,0,0); work_layout.setSpacing(5)
-        statrow=QHBoxLayout(); self.progress_text=ElidedSummary(); self.progress_text.setText('Ready'); self.progress_text.setStyleSheet(text_style(11))
+        statrow=QHBoxLayout(); self.progress_text=ElidedSummary(); self.progress_text.setText(tr('Ready')); self.progress_text.setStyleSheet(text_style(11))
         statrow.addWidget(self.progress_text); statrow.addStretch(1); work_layout.addLayout(statrow)
         self.progress=MangaNanaProgressBar(); self.progress.setRange(0,100); self.progress.setValue(0); self.progress.setTextVisible(False); work_layout.addWidget(self.progress)
         self.work_progress_widget.setVisible(False); pv.addWidget(self.work_progress_widget)
@@ -5503,13 +5509,13 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
         activity=self._card(); av=QVBoxLayout(activity); av.setContentsMargins(12,8,12,9); av.setSpacing(5)
         loghead=QHBoxLayout()
-        self.log_toggle_btn=QPushButton('Activity Log  ▸'); self.log_toggle_btn.setObjectName('tertiaryAction'); self.log_toggle_btn.setFlat(True); self.log_toggle_btn.setStyleSheet('QPushButton { text-align:left; padding:4px 6px; border:0; color:#DADADA; font-size:11px; font-weight:700; background:transparent; } QPushButton:hover { color:#FFFFFF; }')
+        self.log_toggle_btn=QPushButton(tr('Activity Log  ▸')); self.log_toggle_btn.setObjectName('tertiaryAction'); self.log_toggle_btn.setFlat(True); self.log_toggle_btn.setStyleSheet('QPushButton { text-align:left; padding:4px 6px; border:0; color:#DADADA; font-size:11px; font-weight:700; background:transparent; } QPushButton:hover { color:#FFFFFF; }')
         self.log_toggle_btn.clicked.connect(lambda _checked=False: self._toggle_activity_log())
         loghead.addWidget(self.log_toggle_btn)
-        self.activity_status=ElidedSummary(); self.activity_status.set_summary('Ready'); set_role(self.activity_status, 'status')
+        self.activity_status=ElidedSummary(); self.activity_status.set_summary(tr('Ready')); set_role(self.activity_status, 'status')
         loghead.addWidget(self.activity_status,1); loghead.addStretch(1)
-        self.copy_log_btn=QPushButton('Copy Log'); self.copy_log_btn.setObjectName('tertiaryAction'); self.copy_log_btn.clicked.connect(self.copy_log)
-        self.save_log_btn=QPushButton('Save Log'); self.save_log_btn.setObjectName('tertiaryAction'); self.save_log_btn.clicked.connect(self.save_log)
+        self.copy_log_btn=QPushButton(tr('Copy Log')); self.copy_log_btn.setObjectName('tertiaryAction'); self.copy_log_btn.clicked.connect(self.copy_log)
+        self.save_log_btn=QPushButton(tr('Save Log')); self.save_log_btn.setObjectName('tertiaryAction'); self.save_log_btn.clicked.connect(self.save_log)
         loghead.addWidget(self.copy_log_btn); loghead.addWidget(self.save_log_btn); av.addLayout(loghead)
         self.log=QListWidget(); self.log.setMaximumHeight(105); self.log.setVisible(False); av.addWidget(self.log); self._activity_log_expanded=False
         self._activity_history = ActivityHistory()
@@ -5524,14 +5530,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.workflow_hint.setStyleSheet(HELPER_STYLE); self.workflow_hint.setWordWrap(True)
         shell.addWidget(self.workflow_hint)
 
-        self.back_btn=QPushButton('← Back'); self.back_btn.setObjectName('tertiaryAction'); self.back_btn.clicked.connect(self._back_stage)
-        self.preview_btn=QPushButton('Next: Book Customization →'); self.preview_btn.setObjectName('primaryAction'); self.preview_btn.clicked.connect(self._advance_stage); self.preview_btn.setEnabled(False)
-        self.download_btn=QPushButton('Download && Add to Calibre'); self.download_btn.setObjectName('primaryAction'); self.download_btn.clicked.connect(self.start_download); self.download_btn.setEnabled(False)
-        self.cancel_btn=QPushButton('Cancel'); self.cancel_btn.setObjectName('tertiaryAction'); self.cancel_btn.setEnabled(False); self.cancel_btn.clicked.connect(self.cancel_download)
-        self.preferences_btn=QPushButton('Preferences...'); self.preferences_btn.setObjectName('tertiaryAction'); self.preferences_btn.clicked.connect(self.open_preferences)
-        self.sources_btn=QPushButton('Manga Sources'); self.sources_btn.setObjectName('tertiaryAction'); self.sources_btn.clicked.connect(self.open_manga_sources)
-        self.about_btn=QPushButton('About'); self.about_btn.setObjectName('tertiaryAction'); self.about_btn.clicked.connect(self.show_about)
-        self.google_books_key_btn = QPushButton('Google Books API Key')
+        self.back_btn=QPushButton(tr('← Back')); self.back_btn.setObjectName('tertiaryAction'); self.back_btn.clicked.connect(self._back_stage)
+        self.preview_btn=QPushButton(tr('Next: Book Customization →')); self.preview_btn.setObjectName('primaryAction'); self.preview_btn.clicked.connect(self._advance_stage); self.preview_btn.setEnabled(False)
+        self.download_btn=QPushButton(tr('Download && Add to Calibre')); self.download_btn.setObjectName('primaryAction'); self.download_btn.clicked.connect(self.start_download); self.download_btn.setEnabled(False)
+        self.cancel_btn=QPushButton(tr('Cancel')); self.cancel_btn.setObjectName('tertiaryAction'); self.cancel_btn.setEnabled(False); self.cancel_btn.clicked.connect(self.cancel_download)
+        self.preferences_btn=QPushButton(tr('Preferences...')); self.preferences_btn.setObjectName('tertiaryAction'); self.preferences_btn.clicked.connect(self.open_preferences)
+        self.sources_btn=QPushButton(tr('Manga Sources')); self.sources_btn.setObjectName('tertiaryAction'); self.sources_btn.clicked.connect(self.open_manga_sources)
+        self.about_btn=QPushButton(tr('About')); self.about_btn.setObjectName('tertiaryAction'); self.about_btn.clicked.connect(self.show_about)
+        self.google_books_key_btn = QPushButton(tr('Google Books API Key'))
         self.google_books_key_btn.setObjectName('tertiaryAction')
         self.google_books_key_btn.clicked.connect(self.open_google_books_key)
         self.footer.set_actions(
@@ -5578,11 +5584,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             f'{name.title()} {slider.value()/100:.2f}' if name == 'gamma' else f'{name.title()} {slider.value()}%'
             for name, (slider, _label) in self._processing_controls.items()))
         sections['Tone & Color'].summary.set_summary(
-            f'Grayscale {"On" if self.grayscale_on.isChecked() else "Off"} • '
-            f'Dark Page Inversion {"On" if self.dark_mode_on.isChecked() else "Off"}')
+            tr('Grayscale {} • Dark Page Inversion {}').format('On' if self.grayscale_on.isChecked() else 'Off', 'On' if self.dark_mode_on.isChecked() else 'Off'))
         sections['Output Quality'].summary.set_summary(
-            f'{self.output_depth.currentText()} depth • Dithering '
-            f'{self.dithering.currentText() if self.output_depth.currentData() else "Off"}')
+            tr('{} depth • Dithering {}').format(self.output_depth.currentText(), self.dithering.currentText() if self.output_depth.currentData() else 'Off'))
 
     def _set_stage(self, stage):
         self.workflow_state.go_to(stage)
@@ -5600,9 +5604,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.cancel_btn.setVisible(self.cancel_btn.isEnabled())
         self._sync_progress_visibility()
         if stage == 'choose_manga':
-            self.preview_btn.setText('Next: Book Customization →')
+            self.preview_btn.setText(tr('Next: Book Customization →'))
         elif stage == 'book_customization':
-            self.preview_btn.setText('Next: Finalization →')
+            self.preview_btn.setText(tr('Next: Finalization →'))
             # Eligibility comes from the inherited current state, not a fresh
             # Portrait/Landscape click in this visit.
             self._update_live_preview_action()
@@ -5626,7 +5630,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._sync_progress_visibility()
 
     def _set_cancel_action(self, enabled, label='Cancel'):
-        self.cancel_btn.setText(str(label or 'Cancel'))
+        self.cancel_btn.setText(tr(str(label or 'Cancel')))
         self.cancel_btn.setEnabled(bool(enabled))
         self.cancel_btn.setVisible(bool(enabled))
 
@@ -5643,7 +5647,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self._back_stage()
             else:
                 if not self.preview_btn.isEnabled():
-                    self.workflow_hint.setText('Select content in Choose Manga before continuing.')
+                    self.workflow_hint.setText(tr('Select content in Choose Manga before continuing.'))
                     return
                 self._advance_stage()
             if previous == self.workflow_state.stage:
@@ -5657,7 +5661,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self.workflow_hint.setText(str(exc))
                 return
             self._set_stage('book_customization')
-            self.workflow_hint.setText('Preview updates automatically as you customize your book.')
+            self.workflow_hint.setText(tr('Preview updates automatically as you customize your book.'))
             return
         if self.workflow_state.stage == 'book_customization':
             try:
@@ -5666,14 +5670,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self.workflow_hint.setText(str(exc))
                 return
             self._set_stage('finalization')
-            self.workflow_hint.setText('Preparing Finalization…')
+            self.workflow_hint.setText(tr('Preparing Finalization…'))
             self.continue_preview()
 
     def _back_stage(self):
         if self.workflow_state.stage == 'finalization':
             self._invalidate_inflight_preview()
             self._set_stage('book_customization')
-            self.workflow_hint.setText('Book Customization restored. Finalization will rebuild only after Next.')
+            self.workflow_hint.setText(tr('Book Customization restored. Finalization will rebuild only after Next.'))
         elif self.workflow_state.stage == 'book_customization':
             self._set_stage('choose_manga')
             self.workflow_hint.setText('Imported books and selections preserved.' if self.workflow_mode == 'import' else 'Search results, provider selection, and inventory choices preserved.')
@@ -5701,7 +5705,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._download_language_valid=False; self._volume_plan_loading=False; self._loaded_covers={}; self._main_cover_url=''
         self._set_applied_metadata('','','')
         self.selected_cover.clear(); self.selected_cover.setVisible(False)
-        self.selected_title.setText('No manga selected'); self.selected_author.clear(); self.selected_rating.clear(); self.selected_rating.setVisible(False)
+        self.selected_title.setText(tr('No manga selected')); self.selected_author.clear(); self.selected_rating.clear(); self.selected_rating.setVisible(False)
         self._clear_selected_details()
         self._set_selected_source_badge(); self._set_edition_badge(''); self.availability_badge.setVisible(False)
         self.volume_list.clear(); self.volume_list.setEnabled(False); self.select_all_btn.setEnabled(False); self.clear_volume_btn.setEnabled(False)
@@ -5778,33 +5782,33 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.search_results.clear(); self._search_content_results=[]; self._search_raw_results=[]
         self.show_more_btn.setVisible(False)
         self._set_applied_metadata('','',''); self.selected_cover.clear(); self.selected_cover.setVisible(False)
-        self.selected_title.setText('No manga selected'); self.selected_author.clear(); self.selected_rating.clear(); self.selected_rating.setVisible(False); self._set_selected_source_badge(); self._set_edition_badge(''); self.availability_badge.setVisible(False)
+        self.selected_title.setText(tr('No manga selected')); self.selected_author.clear(); self.selected_rating.clear(); self.selected_rating.setVisible(False); self._set_selected_source_badge(); self._set_edition_badge(''); self.availability_badge.setVisible(False)
         self._clear_selected_details()
         self.volume_list.clear(); self.volume_list.setEnabled(False); self.select_all_btn.setEnabled(False); self.clear_volume_btn.setEnabled(False)
-        self.inventory_heading.setText('Volumes' if mode == 'volume' else 'Chapters')
+        self.inventory_heading.setText(tr('Volumes' if mode == 'volume' else 'Chapters'))
         self.chapter_output_widget.setVisible(mode == 'chapter')
         self.volume_output_note.setVisible(mode == 'volume')
         self._refresh_chapter_output_options()
-        self.covers.setText('Use series cover in Calibre metadata' if mode == 'chapter' else 'Use source volume cover in Calibre metadata')
-        self.pad.setText('Zero-pad chapter numbers (Recommended)' if mode == 'chapter' else 'Zero-pad volume numbers (Recommended)')
-        self._clear_preview_state('Final Outputs will be prepared after Next: Finalization.')
-        self._reset_live_preview('Preview will load automatically after selecting manga content.')
+        self.covers.setText(tr('Use series cover in Calibre metadata' if mode == 'chapter' else 'Use source volume cover in Calibre metadata'))
+        self.pad.setText(tr('Zero-pad chapter numbers (Recommended)' if mode == 'chapter' else 'Zero-pad volume numbers (Recommended)'))
+        self._clear_preview_state(tr('Final Outputs will be prepared after Next: Finalization.'))
+        self._reset_live_preview(tr('Preview will load automatically after selecting manga content.'))
         self._set_cancel_action(False)
-        self.meta_summary.clear(); self.search_progress.setRange(0,1); self.search_progress.setValue(0); self._set_search_progress_visible(False); self.search_progress_text.setText(f'{mode.title()} mode selected. Search again to load availability.')
+        self.meta_summary.clear(); self.search_progress.setRange(0,1); self.search_progress.setValue(0); self._set_search_progress_visible(False); self.search_progress_text.setText(tr('{} mode selected. Search again to load availability.').format(tr(mode.title())))
         self._set_work_progress_visible(False)
         mode_name='Volumes' if mode == 'volume' else 'Chapters'
         if preserve_discovery:
-            self.workflow_hint.setText('Search results preserved. Select a listing to continue.')
-            self.mode_helper.setText('Search results preserved.')
+            self.workflow_hint.setText(tr('Search results preserved. Select a listing to continue.'))
+            self.mode_helper.setText(tr('Search results preserved.'))
         else:
-            self.workflow_hint.setText(f'Mode changed to {mode_name}. Search again to find {mode[:-1] if mode.endswith("s") else mode}-compatible results.')
-            self.mode_helper.setText(f'Mode changed to {mode_name}. Search again to find {mode}-compatible results.')
-        self.add_log(f'{mode.title()} mode selected.')
+            self.workflow_hint.setText(tr('Mode changed to {}. Search again to find {}-compatible results.').format(tr(mode_name), mode[:-1] if mode.endswith('s') else mode))
+            self.mode_helper.setText(tr('Mode changed to {}. Search again to find {}-compatible results.').format(tr(mode_name), mode))
+        self.add_log(tr(f'{mode.title()} mode selected.'))
         self._sync_import_mode()
         if resume and mode != 'import':
             self._suspended_provider_record=None
             self._workflow_inventory_generation=self.workflow_state.select_provider(resume)
-            self._pending_search_language=str(resume.get('language') or prefs['language'])
+            self._pending_search_language=reading_language()
             self._selected_work_id=str(resume.get('canonical_work_id') or resume.get('work_family_id') or '')
             self._selected_edition=edition_identity(resume)
             self._begin_search_result(resume)
@@ -5857,8 +5861,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.workflow_state.chapter_structure_state=self._terminal_structure_state(self._publication_manifest)
         else:self.workflow_state.chapter_structure_state='pending'
         self.volume_mode_btn.setChecked(mode == 'volume'); self.chapter_mode_btn.setChecked(mode == 'chapter')
-        self._invalidate_inflight_preview(); self._clear_preview_state('Final Outputs will rebuild after Next: Finalization.')
-        self._reset_live_preview('Preview will load automatically after selecting inventory.')
+        self._invalidate_inflight_preview(); self._clear_preview_state(tr('Final Outputs will rebuild after Next: Finalization.'))
+        self._reset_live_preview(tr('Preview will load automatically after selecting inventory.'))
         self._selected_volumes.clear(); self._selected_chapter_ids.clear()
         self._standalone_selected=False; self._using_entire_series=False
         self._current_plan=None; self._chapter_plan_items=(); self._chapter_acquisition_items=()
@@ -5867,13 +5871,13 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._manual_volume_assignments={}; self._chapter_output_user_selected=False
         self._download_language_valid=False
         self.volume_list.clear(); self.volume_list.setEnabled(False)
-        self.inventory_heading.setText('Volumes' if mode == 'volume' else 'Chapters')
+        self.inventory_heading.setText(tr('Volumes' if mode == 'volume' else 'Chapters'))
         self.chapter_output_widget.setVisible(mode == 'chapter'); self.volume_output_note.setVisible(mode == 'volume')
         self._refresh_chapter_output_options()
-        self.covers.setText('Use series cover in Calibre metadata' if mode == 'chapter' else 'Use source volume cover in Calibre metadata')
-        self.pad.setText('Zero-pad chapter numbers (Recommended)' if mode == 'chapter' else 'Zero-pad volume numbers (Recommended)')
-        self.mode_helper.setText(f'{mode.title()} mode selected for the current manga.')
-        self.add_log(f'{mode.title()} mode selected; acquisition identity retained.')
+        self.covers.setText(tr('Use series cover in Calibre metadata' if mode == 'chapter' else 'Use source volume cover in Calibre metadata'))
+        self.pad.setText(tr('Zero-pad chapter numbers (Recommended)' if mode == 'chapter' else 'Zero-pad volume numbers (Recommended)'))
+        self.mode_helper.setText(tr('{} mode selected for the current manga.').format(tr(mode.title())))
+        self.add_log(tr('{} mode selected; acquisition identity retained.').format(tr(mode.title())))
         pending=any(w.request_id==self._volume_plan_request_id for w in self._plan_workers)
         if pending:
             if mode=='chapter':
@@ -5938,7 +5942,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if self._closing:
             return
         if self.workflow_mode not in ('volume', 'chapter'):
-            info_dialog(self, 'Choose workflow', 'Choose Volumes or Chapters before searching.', show=True)
+            info_dialog(self, tr('Choose workflow'), tr('Choose Volumes or Chapters before searching.'), show=True)
             return
         if expected_generation is not None and expected_generation != self._mode_generation:
             return
@@ -5952,12 +5956,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if reset:
             participating = enabled_sources(SOURCE_REGISTRY, prefs)
             if not participating:
-                self.search_btn.setEnabled(True); self.search_btn.setText('Search')
+                self.search_btn.setEnabled(True); self.search_btn.setText(tr('Search'))
                 self._set_cancel_action(False); self.show_more_btn.setVisible(False)
                 self.search_progress.setRange(0,1); self.search_progress.setValue(0)
                 self._set_search_progress_visible(False)
-                self.search_progress_text.setText('No manga sources are enabled.')
-                self.workflow_hint.setText('Open Manga Sources to enable at least one source.')
+                self.search_progress_text.setText(tr('No manga sources are enabled.'))
+                self.workflow_hint.setText(tr('Open Manga Sources to enable at least one source.'))
                 return
             self.search_coordinator = SourceCoordinator(SOURCE_REGISTRY, participating)
             self.workflow_state.set_pending_query(query)
@@ -5980,7 +5984,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._search_query=query
             self._search_resolution_complete=False
             self._active_query_cache_key=query_cache_key(
-                query, mode, prefs['language'], prefs['show_adult_search_results'],
+                query, mode, prefs['language'] + '/' + reading_language(), prefs['show_adult_search_results'],
                 (source.source_id for source in self.search_coordinator.sources),
                 prefs['prefer_colored'], prefs['search_enrichment'],
             )
@@ -6032,7 +6036,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 )
                 self._search_offsets.update({str(k):int(v) for k,v in dict(snapshot.get('offsets') or {}).items()})
                 self._search_has_more.update({str(k):bool(v) for k,v in dict(snapshot.get('has_more') or {}).items()})
-                self.search_btn.setEnabled(True); self.search_btn.setText('Search')
+                self.search_btn.setEnabled(True); self.search_btn.setText(tr('Search'))
                 self._set_cancel_action(False)
                 more=any(self._search_has_more.values())
                 self.show_more_btn.setVisible(more); self.show_more_btn.setEnabled(more)
@@ -6040,7 +6044,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self.search_progress.setValue(len(self.search_coordinator.sources))
                 self._set_search_progress_visible(False)
                 self.search_progress.setVisible(False)
-                self.search_progress_text.setText('Loaded a fresh cached search result.')
+                self.search_progress_text.setText(tr('Loaded a fresh cached search result.'))
                 self._refresh_source_status_pills()
                 self._search_resolution_complete=True
                 # A warm snapshot contains cover identities, not image bytes.
@@ -6048,7 +6052,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 # rows exist so a restart or an evicted pixmap can recover.
                 QTimer.singleShot(0,self._load_visible_search_thumbs)
                 if snapshot_inventory_refresh_due(
-                        self._search_resolution_inventory_cache,SOURCE_REGISTRY,snapshot,prefs['language']):
+                        self._search_resolution_inventory_cache,SOURCE_REGISTRY,snapshot,reading_language()):
                     self._search_ranked_groups=qualification_targets(
                         self._ranked_search_groups(False),SEARCH_QUALIFICATION_LIMIT,SEARCH_RESOLUTION_LIMIT
                     )
@@ -6057,12 +6061,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                         # qualification worker may refresh partial inventories.
                         self._search_resolution_complete=False
                         self.search_btn.setEnabled(False)
-                        self.search_progress_text.setText('Refreshing partial availability…')
+                        self.search_progress_text.setText(tr('Refreshing partial availability…'))
                         self._set_search_progress_visible(True)
                         self.search_progress.setVisible(True)
                         self._start_search_resolution()
                 return
-        self.search_btn.setEnabled(False); self.search_btn.setText('Searching...'); self._set_cancel_action(True,'Cancel Search')
+        self.search_btn.setEnabled(False); self.search_btn.setText(tr('Searching...')); self._set_cancel_action(True,'Cancel Search')
         self.show_more_btn.setEnabled(False)
         participating_sources=tuple(
             source for source in self.search_coordinator.sources
@@ -6075,8 +6079,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.search_progress.setValue(0)
         self._set_search_progress_visible(True)
         self.search_progress.setVisible(True)
-        self.search_progress_text.setText('Searching sources…')
-        self.search_results_label.setText('Search Results')
+        self.search_progress_text.setText(tr('Searching sources…'))
+        self.search_results_label.setText(tr('Search Results'))
         self._search_status_timer.start()
         include_adult=bool(prefs['show_adult_search_results'])
         started=0
@@ -6150,7 +6154,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._search_has_more[source_id]=more
         else:
             more=self._search_has_more.get(source_id,False)
-        self.show_more_btn.setText('Show More Results')
+        self.show_more_btn.setText(tr('Show More Results'))
         request_query=str(data.get('request_query') or data.get('query') or self._search_query)
         action=f'Alias retry “{request_query}” returned' if alias_retry else 'Search returned'
         parts=[f'[{data.get("source_name")}] {action} {len(data.get("rows") or [])} result(s) for “{request_query}”.']
@@ -6393,7 +6397,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if self._search_resolution_worker and self._search_resolution_worker.isRunning():
                 self._search_resolution_worker.requestInterruption()
             self._search_resolution_worker=None; self._search_resolutions={}
-            self.search_btn.setEnabled(False); self.search_btn.setText('Searching...'); self._set_cancel_action(True,'Cancel Search')
+            self.search_btn.setEnabled(False); self.search_btn.setText(tr('Searching...')); self._set_cancel_action(True,'Cancel Search')
             self._search_status_timer.start()
             self.add_log(f'Using one trusted alias retry (“{alias}”) for {started} weak/empty content source(s).')
         return bool(started)
@@ -6651,7 +6655,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.search_coordinator.fail(source_id,data.get('error'))
         self._search_display_barrier.settle(source_id,'failure')
         self._sync_provider_search_progress()
-        self.add_log(f'[{source.display_name if source else source_id}] Search failed: {data.get("error")}')
+        self.add_log(tr('[{}] Search failed: {}').format(source.display_name if source else source_id, data.get('error')))
 
     def _search_worker_finished(self, source_id, completed_worker=None, mode=None, generation=None, request_id=None):
         worker=self.search_workers.get(source_id)
@@ -6726,11 +6730,11 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         worker.ready.connect(lambda payload,k=key,m=mode,g=generation,r=request_id:self._on_search_ready(k,payload,m,g,r))
         worker.failed.connect(lambda payload,m=mode,g=generation,r=request_id:self._on_search_failed(payload,m,g,r))
         worker.finished.connect(lambda sid=source_id,w=worker,m=mode,g=generation,r=request_id:self._search_worker_finished(sid,w,m,g,r))
-        self.search_btn.setEnabled(False); self.search_btn.setText('Searching...')
+        self.search_btn.setEnabled(False); self.search_btn.setText(tr('Searching...'))
         self._set_cancel_action(True,'Cancel Search')
         self._set_search_progress_visible(True)
         self.search_progress.setVisible(True)
-        self.search_progress_text.setText(f'Retrying {source.display_name}…')
+        self.search_progress_text.setText(tr('Retrying {}…').format(source.display_name))
         self._refresh_source_status_pills(); worker.start()
 
     def _finish_coordinated_search(self):
@@ -6738,7 +6742,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             return
         if self.search_workers:
             self._sync_provider_search_progress()
-            self.search_progress_text.setText('Searching sources…')
+            self.search_progress_text.setText(tr('Searching sources…'))
             return
         if not self._search_display_barrier.complete:
             return
@@ -6748,7 +6752,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._search_barrier_consumed=True
             self._rebuild_enriched_results(render=False)
         if bool(prefs['search_enrichment']) and not self._enrichment_received:
-            self.search_progress_text.setText('Resolving canonical work facts…')
+            self.search_progress_text.setText(tr('Resolving canonical work facts…'))
             self._set_search_progress_visible(True)
             self.search_progress.setVisible(True)
             return
@@ -6760,36 +6764,36 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._sync_provider_search_progress()
         self._set_search_progress_visible(False)
         self.search_progress.setVisible(False)
-        self.search_btn.setEnabled(True); self.search_btn.setText('Search'); self._set_cancel_action(False)
+        self.search_btn.setEnabled(True); self.search_btn.setText(tr('Search')); self._set_cancel_action(False)
         more=any(self._search_has_more.values())
         self.show_more_btn.setVisible(more); self.show_more_btn.setEnabled(more)
         ranked_provider_results=self._ranked_provider_results()
         if snap['all_failed'] and not ranked_provider_results:
-            self.search_progress_text.setText('Search failed: all providers failed.')
+            self.search_progress_text.setText(tr('Search failed: all providers failed.'))
         else:
             failures=sum(provider.get('status') == 'failed' for provider in snap['providers'])
-            suffix=f' ({failures} failed)' if failures else ''
+            suffix=' (' + tr('{} failed').format(failures) + ')' if failures else ''
             blocked=[p.get('display_name') for p in snap['providers'] if p.get('status')=='failed' and 'access blocked by site protection' in str(p.get('error') or '').casefold()]
-            blocked_suffix=(' · '+', '.join(blocked)+' — Access blocked by site protection') if blocked else ''
-            self.search_progress_text.setText(f'Search complete: {snap["completed"]}/{snap["total"]} providers{suffix}{blocked_suffix}')
+            blocked_suffix=(' · '+', '.join(blocked)+' — ' + tr('Access blocked by site protection')) if blocked else ''
+            self.search_progress_text.setText(tr('Search complete: {}/{} providers{}{}').format(snap['completed'], snap['total'], suffix, blocked_suffix))
         if not ranked_provider_results:
             self._search_resolution_complete=True
             if self._active_query_cache_key:
                 self._metadata_search_cache.delete('query_snapshot',self._active_query_cache_key)
             if self._search_cancel_requested:
-                self.search_progress_text.setText('Search cancelled; completed provider responses were reconciled.')
+                self.search_progress_text.setText(tr('Search cancelled; completed provider responses were reconciled.'))
             elif snap['all_failed']:
-                self.search_progress_text.setText('All enabled sources failed. Use a red source pill to retry.')
+                self.search_progress_text.setText(tr('All enabled sources failed. Use a red source pill to retry.'))
             else:
                 self.search_progress_text.setText(
-                    f'No results were returned for “{self._search_query}”. Try another title, alternate title, or Direct Link.'
+                    tr('No results were returned for “{}”. Try another title, alternate title, or Direct Link.').format(self._search_query)
                 )
         else:
             self._search_ranked_groups=qualification_targets(
                 self._ranked_search_groups(False),SEARCH_QUALIFICATION_LIMIT,SEARCH_RESOLUTION_LIMIT
             )
             if self._search_ranked_groups:
-                self.search_progress_text.setText('Checking availability…')
+                self.search_progress_text.setText(tr('Checking availability…'))
                 self.search_results.clear()
                 self._set_search_progress_visible(True)
                 self.search_progress.setVisible(True)
@@ -6798,12 +6802,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 return
             self._render_provider_search_results()
             self._search_resolution_complete=True
-            self.search_results_label.setText(f'Results for “{self._search_query}”')
+            self.search_results_label.setText(tr('Results for “{}”').format(self._search_query))
             self.workflow_state.publish_search_results(
                 getattr(self,'_workflow_search_generation',0),
                 (ranked.result for ranked in ranked_provider_results),
             )
-            self.search_progress_text.setText(f'Results for “{self._search_query}”')
+            self.search_progress_text.setText(tr('Results for “{}”').format(self._search_query))
             self._store_query_snapshot()
             QTimer.singleShot(0,self._load_visible_search_thumbs)
 
@@ -6828,7 +6832,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         request_id=self._search_resolution_request_id
         mode=self.workflow_mode; generation=self._mode_generation
         worker=self._retain_async_worker(SearchResolutionWorker(
-            request_id,SOURCE_REGISTRY,entries,prefs['language'],mode,
+            request_id,SOURCE_REGISTRY,entries,reading_language(),mode,
             self._search_resolution_metadata_cache,self._search_resolution_inventory_cache,
             prefs['show_adult_search_results'],
         ))
@@ -6860,8 +6864,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._search_resolution_complete=True
         self._set_search_progress_visible(False)
         self.search_progress.setVisible(False)
-        self.search_btn.setEnabled(True); self.search_btn.setText('Search')
-        self.search_progress_text.setText('Search complete.')
+        self.search_btn.setEnabled(True); self.search_btn.setText(tr('Search'))
+        self.search_progress_text.setText(tr('Search complete.'))
         ranked_provider_results=self._ranked_provider_results()
         self.workflow_state.publish_search_results(
             getattr(self,'_workflow_search_generation',0),
@@ -6876,7 +6880,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
     def _update_search_status(self):
         if self.search_workers and not self._search_cancel_requested:
             self._sync_provider_search_progress()
-            self.search_progress_text.setText('Searching sources…')
+            self.search_progress_text.setText(tr('Searching sources…'))
 
     def _visible_row_range(self, widget, row_height, buffer_rows=3):
         count=widget.count()
@@ -7033,12 +7037,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._selected_resolution_inventories=()
             self._selected_work_id=str(info.get('canonical_work_id') or info.get('work_family_id') or '')
             self._selected_edition=edition_identity(info)
-            self._pending_search_language=str(info.get('language') or prefs['language'])
+            self._pending_search_language=reading_language()
             self._begin_search_result(info)
             self._start_selected_fallback_planning(info)
             return
         if info.get('resolution_state') not in ('resolved','choice_required') or not resolution or not resolution.usable:
-            self.add_log('This result is still checking usable sources.')
+            self.add_log(tr('This result is still checking usable sources.'))
             return
         self._search_user_interacted=True
         selected=resolution.primary
@@ -7056,7 +7060,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._selected_work_id=str(info.get('canonical_work_id') or info.get('work_family_id') or '')
         self._selected_edition=selected.edition
         self._pending_cross_source_plan=fallback_plan if self.workflow_mode == 'chapter' else None
-        self._pending_search_language=resolution.language
+        self._pending_search_language=reading_language()
         for inventory in resolution.inventories:
             self.add_log(f'[{inventory.source_name}] Inventory ({inventory.language or "unknown language"}): {inventory.summary}.')
         self.add_log(f'Primary source: {selected.source_name}.')
@@ -7091,7 +7095,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 return tuple(dict(row) for row in group.results)
         return ()
 
-    def _start_selected_fallback_planning(self, selected):
+    def _start_selected_fallback_planning(self, selected, language=None):
         """Plan safe Chapter-mode fallback without replacing the clicked record."""
         if self._closing:
             return
@@ -7107,7 +7111,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         mode=self.workflow_mode; generation=self._mode_generation
         worker=self._retain_async_worker(SelectedFallbackWorker(
             request_id,SOURCE_REGISTRY,selected,candidates,
-            prefs['language'],self.workflow_mode,
+            language or reading_language(),self.workflow_mode,
             cache=self._search_resolution_inventory_cache,
         ))
         self._selected_fallback_worker=worker
@@ -7161,9 +7165,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if not primary_items and plan.fallback_items:
             fallback=plan.fallback_items[0]
             self._active_fallback_source=(fallback.source_id,f'{fallback.source_name} (fallback)')
-            self.add_log(f'[{plan.primary_source_name}] Chapter inventory failed. Falling back to {fallback.source_name}.')
+            self.add_log(tr('[{}] Chapter inventory failed. Falling back to {}.').format(plan.primary_source_name, fallback.source_name))
             self.workflow_hint.setText(
-                f'Selected provider: {plan.primary_source_name}. Acquisition fallback: {fallback.source_name}.'
+                tr('Selected provider: {}. Acquisition fallback: {}.').format(plan.primary_source_name, fallback.source_name)
             )
         if (self.loaded_metadata and not self._volume_plan_loading and
                 self.current_source_id == selected_key[0] and
@@ -7182,9 +7186,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         request_id=self._inventory_comparison_request_id
         mode=self.workflow_mode; generation=self._mode_generation
         self.search_results.setEnabled(False)
-        self.workflow_hint.setText('Checking provider inventories...')
+        self.workflow_hint.setText(tr('Checking provider inventories...'))
         worker=self._retain_async_worker(InventoryComparisonWorker(
-            SOURCE_REGISTRY,candidates,prefs['language'],self.workflow_mode
+            SOURCE_REGISTRY,candidates,reading_language(),self.workflow_mode
         ))
         self.inventory_comparison_worker=worker
         worker.progress.connect(lambda done,total,text,rid=request_id,m=mode,g=generation:self._on_inventory_comparison_progress(rid,done,total,text,m,g))
@@ -7240,28 +7244,28 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             return
         if decision.error:
             if self.workflow_mode == 'volume':
-                language_name=language_label(prefs['language'])
+                language_name=language_label(reading_language())
                 message=f'No usable {language_name} volumes are currently available from the enabled sources.'
                 self.workflow_hint.setText(message)
-                self.add_log('Volume mode unavailable for this series with the enabled sources.')
+                self.add_log(tr('Volume mode unavailable for this series with the enabled sources.'))
                 for inventory in decision.inventories:
                     if inventory.native_volume_metadata and not inventory.native_volumes:
                         self.add_log(f'[{inventory.source_name}] Native volume metadata found, but no usable {language_name} volume content.')
                     elif inventory.usable and not inventory.native_volumes:
                         self.add_log(f'[{inventory.source_name}] {inventory.chapter_count} chapters available; native volumes unsupported. Try Chapter mode.')
                 return
-            self.workflow_hint.setText('No usable provider inventory found.')
-            error_dialog(self,'No usable inventory',decision.error,show=True)
+            self.workflow_hint.setText(tr('No usable provider inventory found.'))
+            error_dialog(self,tr('No usable inventory'),decision.error,show=True)
             return
-        self.workflow_hint.setText('Provider inventories require a choice.')
+        self.workflow_hint.setText(tr('Provider inventories require a choice.'))
         selected=self._choose_ambiguous_inventory(group_info,decision)
         if selected is not None:
             self._begin_search_result(selected.result)
 
     def _choose_ambiguous_inventory(self, group_info, decision):
         box=QMessageBox(self)
-        box.setWindowTitle('Choose a source for this series')
-        box.setText(f'{group_info.get("title") or "This manga"} has similarly usable provider inventories.')
+        box.setWindowTitle(tr('Choose a source for this series'))
+        box.setText(tr('{} has similarly usable provider inventories.').format(group_info.get('title') or 'This manga'))
         equivalent=tuple(decision.equivalent_inventories or decision.inventories)
         comparison='\n'.join(f'{row.source_name}: {row.summary}' for row in equivalent)
         box.setInformativeText(
@@ -7285,8 +7289,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             return
         self.inventory_comparison_worker=None
         self.search_results.setEnabled(True)
-        self.workflow_hint.setText('Inventory comparison failed.')
-        error_dialog(self,'Inventory comparison failed',message,show=True)
+        self.workflow_hint.setText(tr('Inventory comparison failed.'))
+        error_dialog(self,tr('Inventory comparison failed'),message,show=True)
 
     def _selection_snapshot(self):
         return (self.workflow_state.selected_record_load_generation,
@@ -7338,10 +7342,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._selected_cover_url=''; self._main_cover_url=''
         self.selected_cover.clear()
         self._invalidate_inflight_preview()
-        self._clear_preview_state('Final Outputs will rebuild after Next: Finalization.')
+        self._clear_preview_state(tr('Final Outputs will rebuild after Next: Finalization.'))
         self.preview_btn.setEnabled(False); self.download_btn.setEnabled(False)
         self._selected_volumes.clear(); self._standalone_selected=False; self._using_entire_series=False; self.volume_list.clear(); self.volume_list.setEnabled(False); self.volume_count_label.clear(); self.select_all_btn.setEnabled(False); self.clear_volume_btn.setEnabled(False)
-        self.selected_cover.setVisible(True); self.alt_titles_btn.setVisible(False); self.selected_title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop); self.selected_title.setStyleSheet('font-size:15px; font-weight:700;'); self.selected_title.setText('Loading manga...'); self.selected_author.setText(''); self.selected_rating.clear(); self.selected_rating.setVisible(False); self._set_edition_badge(''); self.availability_badge.setVisible(False)
+        self.selected_cover.setVisible(True); self.alt_titles_btn.setVisible(False); self.selected_title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop); self.selected_title.setStyleSheet('font-size:15px; font-weight:700;'); self.selected_title.setText(tr('Loading manga...')); self.selected_author.setText(''); self.selected_rating.clear(); self.selected_rating.setVisible(False); self._set_edition_badge(''); self.availability_badge.setVisible(False)
         self._clear_selected_details()
         source=SOURCE_REGISTRY.get(self._pending_source_id)
         if source:
@@ -7374,12 +7378,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
     def _offer_enable_direct_source(self, source):
         """Offer future search participation without blocking this direct load."""
         box = QMessageBox(self)
-        box.setWindowTitle('Manga source disabled for search')
+        box.setWindowTitle(tr('Manga source disabled for search'))
         box.setIcon(QMessageBox.Icon.Information)
-        box.setText(f'{source.display_name} is disabled for general searches.')
-        box.setInformativeText('Enable it for future searches?\n\nThis direct-link operation will continue either way.')
-        enable = box.addButton('Enable', QMessageBox.ButtonRole.AcceptRole)
-        box.addButton('Not now', QMessageBox.ButtonRole.RejectRole)
+        box.setText(tr('{} is disabled for general searches.').format(source.display_name))
+        box.setInformativeText(tr('Enable it for future searches?\n\nThis direct-link operation will continue either way.'))
+        enable = box.addButton(tr('Enable'), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr('Not now'), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() is enable:
             save_source_enabled_states(prefs, {source.source_id: True}, commit=True)
@@ -7394,7 +7398,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if not isinstance(url_override, str):
             url_override=None
         if self.workflow_mode not in ('volume', 'chapter'):
-            error_dialog(self, 'Choose workflow', 'Choose Volumes or Chapters before loading a title.', show=True)
+            error_dialog(self, tr('Choose workflow'), tr('Choose Volumes or Chapters before loading a title.'), show=True)
             return
         url=(url_override or self.url.text()).strip()
         discovery_kind=discovery_kind or ('direct' if url_override is None else 'search')
@@ -7416,7 +7420,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if url_override is None and hasattr(self, 'url'):
             self.url.setCursorPosition(0); self.url.deselect()
         if not source or ref is None:
-            error_dialog(self,'Metadata error','Paste a supported manga link.',show=True)
+            error_dialog(self,tr('Metadata error'),tr('Paste a supported manga link.'),show=True)
             return
         if (discovery_kind == 'direct' and prompt_disabled and
                 not is_source_enabled(prefs, source)):
@@ -7435,7 +7439,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if self._enrichment_worker and self._enrichment_worker.isRunning():
                 self._enrichment_worker.requestInterruption()
             self._enrichment_worker=None
-            self.search_btn.setEnabled(True); self.search_btn.setText('Search')
+            self.search_btn.setEnabled(True); self.search_btn.setText(tr('Search'))
         self._invalidate_selected_acquisition()
         request_id=self._manga_request_id
         self._manga_load_contexts.clear()
@@ -7446,12 +7450,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.current_manga_url=url
         self.current_source=source; self.current_source_id=source.source_id
         self._invalidate_inflight_preview()
-        self._clear_preview_state('Final Outputs will rebuild after Next: Finalization.')
-        self.load_btn.setEnabled(False); self.load_btn.setText('Loading...'); self.preview_btn.setEnabled(False)
+        self._clear_preview_state(tr('Final Outputs will rebuild after Next: Finalization.'))
+        self.load_btn.setEnabled(False); self.load_btn.setText(tr('Loading...')); self.preview_btn.setEnabled(False)
         self.alt_titles_btn.setEnabled(False)
-        self.selected_cover.setVisible(True); self.alt_titles_btn.setVisible(False); self.selected_title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop); self.selected_title.setStyleSheet('font-size:15px; font-weight:700;'); self.selected_title.setText('Loading manga...'); self.selected_author.setText(''); self.selected_rating.clear(); self.selected_rating.setVisible(False); self._set_edition_badge(''); self.availability_badge.setVisible(False)
+        self.selected_cover.setVisible(True); self.alt_titles_btn.setVisible(False); self.selected_title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop); self.selected_title.setStyleSheet('font-size:15px; font-weight:700;'); self.selected_title.setText(tr('Loading manga...')); self.selected_author.setText(''); self.selected_rating.clear(); self.selected_rating.setVisible(False); self._set_edition_badge(''); self.availability_badge.setVisible(False)
         self._clear_selected_details()
-        self.volume_list.clear(); self.volume_list.setEnabled(False); self.volume_count_label.clear(); self.meta_summary.setText(f'Loading {source.display_name} metadata...')
+        self.volume_list.clear(); self.volume_list.setEnabled(False); self.volume_count_label.clear(); self.meta_summary.setText(tr('Loading {} metadata...').format(source.display_name))
         if not self._pending_search_cover_url or url != self._pending_search_url:
             self.selected_cover.set_loading()
         populate_download_languages(self.language, available=None, preferred=prefs['language'])
@@ -7494,10 +7498,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._manga_load_contexts.pop(data.get('request_id'), None)
         self.loaded_metadata=None; self.alt_titles_btn.setEnabled(False); self.volume_list.setEnabled(False); self.preview_btn.setEnabled(False)
         self._record_diagnostic(RuntimeError, RuntimeError(data.get('error') or 'Unknown source error.'), None, 'metadata load')
-        self.load_btn.setEnabled(True); self.load_btn.setText('Load')
-        self.selected_cover.set_failed(); self.selected_cover.setVisible(False); self.alt_titles_btn.setVisible(False); self.selected_title.setAlignment(Qt.AlignmentFlag.AlignCenter); self.selected_title.setStyleSheet('font-size:12px; font-weight:600; color:#AAB8BD;'); self.selected_title.setText('No manga selected'); self.meta_summary.clear()
+        self.load_btn.setEnabled(True); self.load_btn.setText(tr('Load'))
+        self.selected_cover.set_failed(); self.selected_cover.setVisible(False); self.alt_titles_btn.setVisible(False); self.selected_title.setAlignment(Qt.AlignmentFlag.AlignCenter); self.selected_title.setStyleSheet('font-size:12px; font-weight:600; color:#AAB8BD;'); self.selected_title.setText(tr('No manga selected')); self.meta_summary.clear()
         self._clear_selected_details()
-        error_dialog(self,'Metadata error',data.get('error') or 'Unknown source error.',show=True)
+        error_dialog(self,tr('Metadata error'),data.get('error') or 'Unknown source error.',show=True)
 
     def _apply_loaded_manga(self, request_id, data):
         if self._closing:
@@ -7507,18 +7511,19 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         load_context=take_manga_load_context(self._manga_load_contexts,request_id)
         discovery_kind=load_context.discovery_kind
         discovery_value=load_context.discovery_value
-        requested_language=load_context.requested_language
+        # A preference change while metadata was in flight takes precedence.
+        requested_language=reading_language()
         md=data.get('metadata') or {}
         if md.get('adult') and not prefs['show_adult_search_results']:
             self.loaded_metadata=None; self.current_manga_url=''; self._current_plan=None; self._chapter_plan_items=(); self._chapter_acquisition_items=(); self._chapter_acquisition_error=''; self._selected_chapter_ids.clear()
             self.title.clear(); self.author.clear(); self.series.clear(); self.volume_list.clear(); self.volume_list.setEnabled(False)
-            self.load_btn.setEnabled(True); self.load_btn.setText('Load'); self.preview_btn.setEnabled(False)
+            self.load_btn.setEnabled(True); self.load_btn.setText(tr('Load')); self.preview_btn.setEnabled(False)
             self.selected_cover.set_failed(); self.selected_cover.setVisible(False); self.alt_titles_btn.setVisible(False)
-            self.selected_title.setAlignment(Qt.AlignmentFlag.AlignCenter); self.selected_title.setText('No manga selected')
+            self.selected_title.setAlignment(Qt.AlignmentFlag.AlignCenter); self.selected_title.setText(tr('No manga selected'))
             self._clear_selected_details()
-            self.meta_summary.setText('Adult title blocked by the current search preference.')
+            self.meta_summary.setText(tr('Adult title blocked by the current search preference.'))
             self.add_log(f'[{data.get("source_id") or "Source"}] Adult title blocked by preference after metadata validation.')
-            error_dialog(self,'Adult title hidden','Enable “Show 18+ search results” in Preferences to load this title.',show=True)
+            error_dialog(self,tr('Adult title hidden'),tr('Enable “Show 18+ search results” in Preferences to load this title.'),show=True)
             return
         pending=dict(self._pending_search_result or {}) if discovery_kind != 'direct' else {}
         provider_description=str(md.get('description') or '').strip()
@@ -7548,6 +7553,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 'title':md.get('title') or 'Untitled','author':md.get('author') or '',
                 'alternate_titles':list(md.get('alternate_titles') or ()),
                 'cover_url':md.get('main_cover_url') or '','direct_loaded':True,
+                'available_languages':md.get('available_languages'),
                 '_provider_result_order':-1,
             }
             cached_mapping=self._metadata_search_cache.get_provider_mapping(
@@ -7595,46 +7601,64 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         available=md.get('available_languages') or []
         self.availability_badge.setVisible(not bool(available))
         populate_download_languages(self.language, available=available, preferred=requested_language or prefs['language'])
+        self.workflow_state.download_language = self.language.currentData() or ''
         self._seed_publication_manifest(provider_description,pending)
         self._start_reference_lookup()
         if (discovery_kind == 'direct' and bool(prefs['search_enrichment']) and
                 str(self._pending_search_result.get('_canonical_identity_confidence') or '').casefold() != 'high'):
             self._start_direct_link_enrichment()
-        auto_fallback = bool(self.language.currentData() and self.language.currentData() != prefs['language'])
         self._selected_volume=None; self._selected_volumes.clear(); self._selected_chapter_ids.clear(); self._standalone_selected=False; self._using_entire_series=False; self._current_plan=None; self._chapter_plan_items=(); self._chapter_acquisition_items=(); self._volume_acquisition_items=(); self._native_volume_plan=None; self._chapter_acquisition_error=''; self._download_language_valid=False; self.volume_list.setEnabled(False); self.preview_btn.setEnabled(False)
         self._rebuild_volume_list()
-        self.load_btn.setEnabled(True); self.load_btn.setText('Load')
-        self.add_log(f"[{self.current_source.display_name}] Loaded metadata: {md.get('title','')} | {md.get('author','')}")
+        self.load_btn.setEnabled(True); self.load_btn.setText(tr('Load'))
+        self.add_log(tr('[{}] Loaded metadata: {} | {}').format(self.current_source.display_name, md.get('title', ''), md.get('author', '')))
         if self.language.currentData():
-            if auto_fallback:
-                self.add_log(f'Preferred download language ({language_label(prefs["language"])}) is unavailable; using {self.language.currentText()} automatically.')
-            self.add_log('Download language: '+self.language.currentText())
+            self.add_log(tr('Download language: {language}').format(language=self.language.currentText()))
             self._load_volume_plan()
         else:
-            preferred=language_label(prefs['language'])
+            preferred=language_label(reading_language())
             if available:
-                self.meta_summary.setText(f'Preferred language ({preferred}) is unavailable for this manga. Choose a Download Language.')
-                self.add_log(f'Preferred language ({preferred}) is unavailable. Choose one of the reported download languages.')
+                self.meta_summary.setText(tr('Preferred language ({}) is unavailable for this manga. Choose a Download Language.').format(preferred))
+                self.add_log(tr('Choose an available language for this title.'))
             else:
-                self.meta_summary.setText('No downloadable chapters are currently available for this title.')
+                self.meta_summary.setText(tr('No downloadable chapters are currently available for this title.'))
                 self._show_volume_empty_message('No downloadable chapters available.')
                 self.select_all_btn.setEnabled(False); self.clear_volume_btn.setEnabled(False)
-                self.add_log('No downloadable chapters are currently available for this title.')
+                self.add_log(tr('No downloadable chapters are currently available for this title.'))
         QTimer.singleShot(0,self._load_visible_volume_thumbs)
 
     def _download_language_changed(self, *args):
         self.invalidate_preview()
         if not self.loaded_metadata:
             return
+        # Invalidate pending replies even when the new choice has no inventory.
+        self._volume_plan_request_id += 1
+        self._volume_plan_loading=False
+        self._selected_fallback_request_id += 1
+        if self._selected_fallback_worker and self._selected_fallback_worker.isRunning():
+            self._selected_fallback_worker.requestInterruption()
+        self._selected_fallback_worker = None
+        self._pending_cross_source_plan=None
+        self._selected_resolution_inventories=()
+        self._pending_search_language=self.language.currentData() or ''
+        self.workflow_state.download_language=self._pending_search_language
+        self._reset_reference_lookup()
+        self.workflow_state.begin_publication_resolution(self.workflow_state.selected_record_load_generation)
+        self._reference_waiting_for_inventory=True
+        if self.workflow_mode == 'chapter':
+            self.workflow_state.chapter_structure_state = 'pending'
+        self._seed_publication_manifest(self.loaded_metadata.get('description') or '', self._pending_search_result)
         self._set_selected_inventory_count(0)
         self._selected_volumes.clear(); self._selected_chapter_ids.clear(); self._standalone_selected=False; self._using_entire_series=False; self._current_plan=None; self._chapter_plan_items=(); self._chapter_acquisition_items=(); self._volume_acquisition_items=(); self._native_volume_plan=None; self._chapter_acquisition_error=''; self._download_language_valid=False; self.volume_list.setEnabled(False); self.preview_btn.setEnabled(False)
         self._chapter_volume_evidence=None; self._manual_volume_assignments={}; self._chapter_output_user_selected=False
         self._refresh_chapter_output_options()
         self._rebuild_volume_list()
         if self.language.currentData():
+            selected = self.workflow_state.selected_provider_record
+            if selected and self.workflow_mode == 'chapter':
+                self._start_selected_fallback_planning(selected, self.language.currentData())
             self._load_volume_plan()
         else:
-            self.meta_summary.setText('Choose a Download Language before continuing.')
+            self.meta_summary.setText(tr('Choose an available language for this title.'))
 
     def _load_volume_plan(self, force=False):
         if self._closing:
@@ -7653,7 +7677,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 getattr(self,'_workflow_inventory_generation',-1),request_id
             )
             self._set_chapter_preparing('Preparing chapters…')
-            self.add_log('Preparing chapters: acquisition inventory and publication structure are resolving.')
+            self.add_log(tr('Preparing chapters: acquisition inventory and publication structure are resolving.'))
         else:
             self.workflow_state.begin_volume_preparation(
                 getattr(self,'_workflow_inventory_generation',-1),request_id
@@ -7667,7 +7691,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if force or not session_plan_fresh(self._plan_cache.get(other_key),now):
                 self._plan_cache.pop(other_key,None)
         cached=self._plan_cache.get(key)
-        self._volume_plan_loading=True; self.meta_summary.setText(f'Loading {self.language.currentText()} volume information...')
+        self._volume_plan_loading=True; self.meta_summary.setText(tr('Loading {} volume information...').format(self.language.currentText()))
         if cached is not None:
             cached_data=dict(cached); cached_data['request_id']=request_id
             if self.workflow_mode == 'volume':
@@ -7792,7 +7816,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._rebuild_volume_list(); self.volume_list.setEnabled(self._download_language_valid)
         self._update_preview_button_for_volume_selection()
         if self._download_language_valid and self.preview_data is None:
-            self.preview_summary.setText('Final Outputs will be prepared after Next: Finalization.')
+            self.preview_summary.setText(tr('Final Outputs will be prepared after Next: Finalization.'))
         if self._download_language_valid:
             self.availability_badge.setVisible(False)
             numeric=len(plan.get('volumes') or [])
@@ -7800,26 +7824,21 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._set_selected_inventory_count(numeric + (1 if extras else 0))
             self.start.setEnabled(numeric > 0)
             self.end.setEnabled(numeric > 0)
-            volume_word='volume' if numeric==1 else 'volumes'
-            if numeric and extras:
-                msg=f'{numeric} {volume_word} plus {extras} standalone chapter' + ('' if extras==1 else 's') + f' available in {self.language.currentText()}.'
-                log_msg=f'Volume browser ready: {numeric} {volume_word} plus {extras} standalone chapter' + ('' if extras==1 else 's') + f' in {self.language.currentText()}.'
-            elif extras:
-                msg=f'{extras} standalone chapter' + ('' if extras==1 else 's') + f' available in {self.language.currentText()}.'
-                log_msg=f'Volume browser ready: {extras} standalone chapter' + ('' if extras==1 else 's') + f' in {self.language.currentText()}.'
-            else:
-                msg=f'{numeric} {volume_word} available in {self.language.currentText()}.'
-                log_msg=f'Volume browser ready: {numeric} {volume_word} in {self.language.currentText()}.'
+            parts = []
+            if numeric: parts.append(f"{tr('Volumes')}: {numeric}")
+            if extras: parts.append(f"{tr('Standalone chapters')}: {extras}")
+            msg = ' · '.join(parts + [self.language.currentText()])
+            log_msg = msg
             self.meta_summary.setText(msg)
             if announce_ready:
                 self.add_log(log_msg)
         else:
             self.availability_badge.setVisible(True)
             lang_name=self.language.currentText()
-            message=f'No downloadable chapters in {lang_name}. Try another edition or Download Language.'
+            message=tr('No downloadable chapters in {}. Try another edition or Download Language.').format(lang_name)
             self.meta_summary.setText(message)
             self._show_volume_empty_message(message)
-            self.add_log(f'[{self.current_source.display_name}] No downloadable chapters found in {lang_name}.')
+            self.add_log(f'[{self.current_source.display_name}] {message}')
         QTimer.singleShot(0,self._load_visible_volume_thumbs)
 
     def _apply_chapter_plan(self, request_id, language, chapters):
@@ -7878,7 +7897,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         )
         self._set_selected_inventory_count(0)
         self._record_diagnostic(RuntimeError, RuntimeError(data.get('error') or 'Unknown error'), None, self._diagnostic_operation)
-        self.meta_summary.setText('Volume information could not be loaded. Try the language again.')
+        self.meta_summary.setText(tr('Volume information could not be loaded. Try the language again.'))
         self._show_volume_empty_message('Volume information could not be loaded. Try the language again.')
         self.add_log('Volume browser unavailable: '+str(data.get('error') or 'Unknown error'))
         if getattr(self,'_reference_waiting_for_inventory',False):
@@ -8039,8 +8058,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if info.get('kind') not in ('volume','standalone'):
             return None
         volume=info.get('volume')
-        label=(f'Volume {volume:g}' if volume is not None else
-               f"Standalone Chapters  ·  {info.get('chapter_count',0)} chapters")
+        label=(f"{tr('Volume')} {volume:g}" if volume is not None else
+               f"{tr('Standalone chapters')}  ·  {info.get('chapter_count',0)}")
         row=VolumeRowWidget(label,self.volume_list,cover_loading=bool(info.get('cover_url')),
             provider_spec=provider_badge_spec(info['source_id'],self.current_source.display_name,
                                               info.get('source_url') or ''))
@@ -8214,9 +8233,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def _layout_mode_changed(self, *args):
         enabled = self.page_layout.currentData() == 'paired_landscape'
-        self.reading_direction.setEnabled(enabled)
+        direction_enabled = enabled or (hasattr(self, 'output_format') and self.output_format.currentData() == 'epub')
+        self.reading_direction.setEnabled(direction_enabled)
         if hasattr(self, 'reading_direction_label'):
-            self.reading_direction_label.setEnabled(enabled)
+            self.reading_direction_label.setEnabled(direction_enabled)
         if hasattr(self, 'portrait_btn'):
             self.portrait_btn.blockSignals(True); self.landscape_btn.blockSignals(True)
             self.portrait_btn.setChecked(not enabled); self.landscape_btn.setChecked(enabled)
@@ -8283,7 +8303,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             evidence_reason=(self._chapter_volume_evidence.reason if self._chapter_volume_evidence else '')
             self.chapter_output_reason.setText(
                 evidence_reason if automatic and self._chapter_volume_evidence.unassigned else
-                ('' if automatic else (evidence_reason or 'Volume data unavailable for this selection.'))
+                ('' if automatic else (evidence_reason or tr('Volume data unavailable for this selection.')))
             )
         manual_active=(
             desired is ChapterOutputMode.MANUAL_VOLUMES and
@@ -8377,7 +8397,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._metadata_pending=False
         if hasattr(self,'apply_metadata_btn'):
             self.apply_metadata_btn.setEnabled(False)
-            self.metadata_pending_label.setText('Metadata applied')
+            self.metadata_pending_label.setText(tr('Metadata applied'))
             self.metadata_pending_label.setStyleSheet(text_style(11))
 
     def current_signature(self):
@@ -8414,7 +8434,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.preview_table.blockSignals(False)
             self.preview_table.setVisible(True)
         if summary is not None and hasattr(self, 'preview_summary'):
-            self.preview_summary.setText(summary)
+            self.preview_summary.setText(tr(summary))
 
     def _live_preview_signature_value(self):
         if self.workflow_mode == 'import':
@@ -8440,7 +8460,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.workflow_state.preview_state='off'; self.workflow_state.preview_stale=False
         if hasattr(self,'live_preview_status'):
             self.live_preview_status.setText(message)
-            self.live_preview_empty.setText('No preview sample loaded.\n\nPreview is never required to continue.')
+            self.live_preview_empty.setText(tr('No preview sample loaded.') + '\n\n' + tr('Preview is never required to continue.'))
             self.live_preview_empty.setVisible(True); self.live_preview_scroll.setVisible(False)
             self._update_live_preview_action()
 
@@ -8493,7 +8513,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if hasattr(self,'rebuild_finalization_btn'):
             self.rebuild_finalization_btn.setVisible(self.workflow_state.stage == 'finalization')
         if self.workflow_state.stage == 'finalization':
-            self.workflow_hint.setText('Final Outputs are out of date. Refresh them to continue.')
+            self.workflow_hint.setText(tr('Final Outputs are out of date. Refresh them to continue.'))
         self._update_preview_button_for_volume_selection()
         if hasattr(self, '_processing_timer') and self.workflow_state.stage == 'book_customization':
             self._schedule_processing_render()
@@ -8507,7 +8527,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if hasattr(self,'apply_metadata_btn'):
             can_apply=bool(self._metadata_pending and pending[0] and (pending[2] or self.workflow_mode == 'import') and self.preview_data and self._preview_build_signature is None)
             self.apply_metadata_btn.setEnabled(can_apply)
-            self.metadata_pending_label.setText('Unapplied metadata edits' if self._metadata_pending else 'Metadata applied')
+            self.metadata_pending_label.setText('Unapplied metadata edits' if self._metadata_pending else tr('Metadata applied'))
             self.metadata_pending_label.setStyleSheet(
                 f'color:{BRIGHT_SEAFOAM}; font-size:11px; font-weight:650;' if self._metadata_pending
                 else 'color:#8F9499; font-size:11px;'
@@ -8521,7 +8541,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             return
         base=self.title.text().strip(); author=self.author.text().strip(); series=self.series.text().strip()
         if not base or not series:
-            self.metadata_pending_label.setText('Title and Series are required.')
+            self.metadata_pending_label.setText(tr('Title and Series are required.'))
             return
         previous_values = dict(zip(('title','author','series'), self._applied_metadata_values()))
         self._set_applied_metadata(base,author,series,sync_fields=False)
@@ -8535,7 +8555,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.workflow_state.finalization_stale=False
         self.refresh_preview_selection_summary()
         self._refresh_output_covers()
-        self.add_log('Applied edited metadata fields to included Final Outputs. Individual row overrides remain editable.')
+        self.add_log(tr('Applied edited metadata fields to included Final Outputs. Individual row overrides remain editable.'))
         self._update_workflow_actions()
 
     def add_log(self, text):
@@ -8579,12 +8599,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if self._activity_log_expanded:
                 self._activity_scroll_timer.start(0)
         if hasattr(self, 'log_toggle_btn'):
-            self.log_toggle_btn.setText('Activity Log  ▾' if self._activity_log_expanded else 'Activity Log  ▸')
+            self.log_toggle_btn.setText(tr('Activity Log') + ('  ‹' if self._activity_log_expanded else '  ›'))
 
     def copy_log(self):
         lines = [self.log.item(i).text() for i in range(self.log.count())]
         QApplication.clipboard().setText(self._activity_history.export(lines))
-        self.progress_text.setText('Activity log copied to clipboard.')
+        self.progress_text.setText(tr('Activity log copied to clipboard.'))
 
     def save_log(self):
         path, _ = QFileDialog.getSaveFileName(self, 'Save MangaAnkā Activity Log', 'MangaNana-activity.txt', 'Text files (*.txt);;All files (*)')
@@ -8593,23 +8613,21 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         try:
             lines = [self.log.item(i).text() for i in range(self.log.count())]
             Path(path).write_text(self._activity_history.export(lines) + '\n', encoding='utf-8')
-            self.progress_text.setText('Activity log saved.')
+            self.progress_text.setText(tr('Activity log saved.'))
         except Exception as e:
-            error_dialog(self, 'Save Log failed', str(e), show=True)
+            error_dialog(self, tr('Save Log failed'), str(e), show=True)
 
     def show_about(self):
         box = QMessageBox(self)
-        box.setWindowTitle('About MangaAnkā')
+        box.setWindowTitle(tr('About MangaAnkā'))
         box.setWindowIcon(self.icon)
         box.setIconPixmap(self.icon.pixmap(64, 64))
-        box.setText(f'<b>{DISPLAY_VERSION} for Calibre</b>')
+        box.setText(tr('<b>{} for Calibre</b>').format(DISPLAY_VERSION))
         box.setInformativeText(
-            'Cross-platform manga downloader and Calibre importer.\n\n'
-            f'Development commit: {GIT_COMMIT}\n'
-            'Supported platforms: Windows, macOS, Linux\n'
-            'Minimum Calibre version: 7.0\n'
-            'Downloader: pure Python source adapters\n\n'
-            'Interface localization support is prepared for future translations.'
+            tr('Manga downloads and Calibre import') + '\n\n' +
+            tr('Build') + ': ' + GIT_COMMIT + '\nWindows, macOS, Linux\n' +
+            tr('Minimum Calibre version') + ': 9.13\n' +
+            tr('Interface languages') + ': English, Français, Deutsch\n'
         )
         box.exec()
 
@@ -8629,7 +8647,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         d.google_books_settings.changed.connect(self._refresh_google_books_key_button)
         if d.exec() == QDialog.DialogCode.Accepted:
             available = (self.loaded_metadata or {}).get('available_languages') if self.loaded_metadata else None
-            preferred_download=current_download if current_download else '__keep_unselected__'
+            preferred_download=current_download or reading_language()
             populate_download_languages(self.language, available=available, preferred=preferred_download)
             self.covers.setChecked(bool(prefs['include_volume_covers']))
             self.pad.setChecked(bool(prefs['zero_pad']))
@@ -8648,18 +8666,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self._search_cache.clear(); self._download_availability_cache.clear()
                 self._search_resolution_metadata_cache.clear()
                 self._active_query_cache_key=''
-                self.add_log('Search and metadata cache cleared; the next search will be cold.')
-            self.add_log('Preferences updated.')
+                self.add_log(tr('Search and metadata cache cleared; the next search will be cold.'))
+            self.add_log(tr('Preferences updated.'))
             if mappings_were_enabled != bool(prefs['verified_publication_mappings']):
                 self._reload_publication_preferences()
 
     def _reload_publication_preferences(self):
         """Invalidate derived memberships and outputs, preserving native inventory."""
         if not self.loaded_metadata or self.workflow_mode=='import':return
-        self.invalidate_preview()
-        self._reset_reference_lookup()
-        self.workflow_state.begin_publication_resolution(self.workflow_state.selected_record_load_generation)
-        self._reference_waiting_for_inventory=True
         self._download_language_changed()
 
     def open_manga_sources(self):
@@ -8682,7 +8696,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                     self._clear_active_provider_selection('Selected source was disabled. Choose another result.')
                 self._render_provider_search_results()
             if newly_enabled:
-                self.workflow_hint.setText('Sources changed. Search again to include newly enabled sources.')
+                self.workflow_hint.setText(tr('Sources changed. Search again to include newly enabled sources.'))
             if catalog_was_enabled != bool(prefs['madb_enabled']):
                 self._reload_publication_preferences()
 
@@ -8690,14 +8704,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         md = self.loaded_metadata or {}
         rows = list(meaningful_alternate_titles(md.get('titles') or (),self.title.text().strip()))
         if not rows:
-            info_dialog(self, 'Alternate Titles', 'Load manga metadata first.', show=True)
+            info_dialog(self, tr('Alternate Titles'), tr('Load manga metadata first.'), show=True)
             return
         d = QDialog(self)
-        d.setWindowTitle('MangaAnkā · Alternate Titles')
+        d.setWindowTitle(tr('MangaAnkā · Alternate Titles'))
         d.setWindowIcon(self.icon)
         d.resize(620, 420)
         root = QVBoxLayout(d)
-        note = QLabel('Choose how this manga title is displayed in MangaAnkā and Calibre. This does not change the chapter download language.')
+        note = QLabel(tr('Choose how this manga title is displayed in MangaAnkā and Calibre. This does not change the chapter download language.'))
         note.setWordWrap(True); root.addWidget(note)
         lst = QListWidget(); lst.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel); lst.verticalScrollBar().setSingleStep(18); root.addWidget(lst, 1)
         preferred=prefs['language']
@@ -8790,12 +8804,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if self.workflow_mode not in ('volume','chapter'):
                 self.preview_btn.setEnabled(False); self.workflow_hint.setText('Choose Volumes, Chapters, or Import to begin.')
             elif not self.loaded_metadata:
-                self.preview_btn.setEnabled(False); self.workflow_hint.setText('Search for and select a manga.')
+                self.preview_btn.setEnabled(False); self.workflow_hint.setText(tr('Search for and select a manga.'))
             elif self._volume_resolution_pending():
-                self.preview_btn.setEnabled(False); self.workflow_hint.setText('Resolving stable volume inventory…')
+                self.preview_btn.setEnabled(False); self.workflow_hint.setText(tr('Resolving stable volume inventory…'))
             elif not has_selection:
                 noun='chapter' if self.workflow_mode == 'chapter' else 'volume'
-                self.preview_btn.setEnabled(False); self.workflow_hint.setText(f'Select at least one {noun} to continue.')
+                self.preview_btn.setEnabled(False); self.workflow_hint.setText(tr('Select at least one {} to continue.').format(tr(noun)))
             else:
                 self.preview_btn.setEnabled(True); self.workflow_hint.clear()
             return
@@ -8804,9 +8818,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.download_btn.setEnabled(False)
             self._set_action_role(self.preview_btn,'primaryAction')
             if self._volume_resolution_pending():
-                self.workflow_hint.setText('Return to Choose Manga while volume inventory finishes resolving.')
+                self.workflow_hint.setText(tr('Return to Choose Manga while volume inventory finishes resolving.'))
             else:
-                self.workflow_hint.setText('Preview updates automatically.' if has_selection else 'Return to Choose Manga and select content.')
+                self.workflow_hint.setText(tr('Preview updates automatically.') if has_selection else tr('Return to Choose Manga and select content.'))
             return
         active_build = self._preview_build_signature is not None and self._preview_build_signature == self.current_signature()
         finalization_current = bool(self.preview_data and self.preview_signature == self.current_signature() and not self.workflow_state.finalization_stale)
@@ -8814,17 +8828,17 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if not has_selection:
             self.download_btn.setEnabled(False)
             self._set_action_role(self.download_btn, 'tertiaryAction')
-            self.workflow_hint.setText('Return to Choose Manga and select content.')
+            self.workflow_hint.setText(tr('Return to Choose Manga and select content.'))
             return
         if active_build:
             self.download_btn.setEnabled(False)
             self._set_action_role(self.download_btn, 'tertiaryAction')
-            self.workflow_hint.setText('Preparing Finalization…')
+            self.workflow_hint.setText(tr('Preparing Finalization…'))
             return
         if self._metadata_pending:
             self.download_btn.setEnabled(False)
             self._set_action_role(self.download_btn,'tertiaryAction')
-            self.workflow_hint.setText('Apply pending metadata edits before downloading.')
+            self.workflow_hint.setText(tr('Apply pending metadata edits before downloading.'))
             return
         if finalization_current:
             self.download_btn.setEnabled(selected_downloads > 0)
@@ -8833,7 +8847,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         else:
             self.download_btn.setEnabled(False)
             self._set_action_role(self.download_btn, 'tertiaryAction')
-            self.workflow_hint.setText('Final Outputs are out of date. Refresh them to continue.')
+            self.workflow_hint.setText(tr('Final Outputs are out of date. Refresh them to continue.'))
 
     def _has_volume_selection(self):
         if self.workflow_mode == 'import':
@@ -8937,7 +8951,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if self.workflow_mode == 'chapter':
             count=len(self._selected_chapter_ids)
             total=len(self._chapter_plan_items or ())
-            self.range_hint.setText(f'{count} chapter' + ('' if count==1 else 's') + f' selected of {total}.' if count else 'Select at least one chapter to continue.')
+            self.range_hint.setText(tr('{} of {} chapters selected').format(count,total) if count else tr('Select at least one chapter to continue.'))
             self.range_hint.setStyleSheet(f'color:{BRIGHT_SEAFOAM}; font-size:11px; font-weight:600;' if count else 'color:#8F9499; font-size:11px;')
             if hasattr(self, 'clear_volume_btn'):
                 self.select_all_btn.setEnabled(bool(total) and bool(self._download_language_valid))
@@ -8946,8 +8960,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         selected_count=len(self._selected_volumes) + (1 if self._standalone_selected else 0)
         if self._using_entire_series and selected_count:
             numeric=len(self._selected_volumes)
-            extra=' plus Standalone Chapters' if self._standalone_selected else ''
-            self.range_hint.setText(f'{selected_count} item' + ('' if selected_count==1 else 's') + f' selected: {numeric} volume' + ('' if numeric==1 else 's') + extra + '.')
+            extra = ' + ' + tr('Standalone chapters') if self._standalone_selected else ''
+            self.range_hint.setText(f"{tr('Volumes')}: {numeric}{extra}")
             self.range_hint.setStyleSheet(f'color:{BRIGHT_SEAFOAM}; font-size:11px; font-weight:600;')
         elif selected_count:
             values=sorted(self._selected_volumes)
@@ -8955,14 +8969,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if len(values) > 8:
                 shown += f' +{len(values)-8} more'
             if self._standalone_selected:
-                shown = (shown + ', ' if shown else '') + 'Standalone Chapters'
-            self.range_hint.setText(f'{selected_count} selection' + ('' if selected_count==1 else 's') + f': {shown}')
+                shown = (shown + ', ' if shown else '') + tr('Standalone chapters')
+            self.range_hint.setText(f'{selected_count}: {shown}')
             self.range_hint.setStyleSheet(f'color:{BRIGHT_SEAFOAM}; font-size:11px; font-weight:600;')
         else:
             plan=self._current_plan or {}
             has_numbered=bool(self._available_volume_values())
             has_standalone=bool(int(plan.get('bonus_chapters') or 0))
-            self.range_hint.setText(volume_selection_hint(has_numbered,has_standalone))
+            self.range_hint.setText(tr(volume_selection_hint(has_numbered,has_standalone)))
             self.range_hint.setStyleSheet(text_style(11))
         if hasattr(self,'clear_volume_btn'):
             plan=self._current_plan or {}
@@ -9037,7 +9051,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if had_selection or self.preview_signature is not None:
             self.invalidate_preview()
         if had_selection:
-            self.add_log('All volumes deselected.')
+            self.add_log(tr('All volumes deselected.'))
 
     def _clear_inventory_selection(self):
         if self.workflow_mode == 'chapter':
@@ -9046,7 +9060,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._selected_chapter_ids.clear()
             self._chapter_output_user_selected=False; self._manual_volume_assignments={}; self._refresh_chapter_output_options()
             self._restyle_inventory_rows()
-            self._update_volume_selection_hint(); self.invalidate_preview(); self.add_log('All chapters cleared.')
+            self._update_volume_selection_hint(); self.invalidate_preview(); self.add_log(tr('All chapters cleared.'))
             return
         self._deselect_all_volumes()
 
@@ -9058,12 +9072,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._selected_chapter_ids=selected
             self._chapter_output_user_selected=False; self._refresh_chapter_output_options()
             self._restyle_inventory_rows()
-            self._update_volume_selection_hint(); self.invalidate_preview(); self.add_log(f'All {len(selected)} chapters selected.')
+            self._update_volume_selection_hint(); self.invalidate_preview(); self.add_log(tr('All {} chapters selected.').format(len(selected)))
             return
         available=self._available_volume_values()
         standalone_available=bool(int((self._current_plan or {}).get('bonus_chapters') or 0))
         if not available and not standalone_available:
-            self.add_log('Entire series could not be selected because no downloadable content is available.')
+            self.add_log(tr('Entire series could not be selected because no downloadable content is available.'))
             return
         previous=set(self._selected_volumes)
         previous_standalone=bool(self._standalone_selected)
@@ -9266,7 +9280,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
     def validate_details(self):
         if self.workflow_mode == 'import':
             if not self._selected_import_books() or self._import_inspection:
-                raise ValueError('Browse and select an inspected CBZ or PDF book first.')
+                raise ValueError('Browse and select an inspected CBZ, PDF or EPUB book first.')
             title, author, series = self._applied_metadata_values()
             return '', title, author, series, None, None
         title,author,series=self._applied_metadata_values()
@@ -9347,14 +9361,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             return set(), existing
         if policy == 'ask' and existing:
             box = QMessageBox(self)
-            box.setWindowTitle('Existing MangaAnkā volumes found')
+            box.setWindowTitle(tr('Existing MangaAnkā volumes found'))
             box.setWindowIcon(self.icon)
             box.setIcon(QMessageBox.Icon.Question)
-            box.setText(f'{len(existing)} existing volume(s) were found for this series.')
-            box.setInformativeText('Skip them to protect your current Calibre books, or include them so their selected-format files can be replaced after processing?')
-            skip = box.addButton('Skip Existing', QMessageBox.ButtonRole.AcceptRole)
-            replace = box.addButton('Include for Replacement', QMessageBox.ButtonRole.DestructiveRole)
-            box.addButton('Cancel', QMessageBox.ButtonRole.RejectRole)
+            box.setText(tr('{} existing volume(s) were found for this series.').format(len(existing)))
+            box.setInformativeText(tr('Skip them to protect your current Calibre books, or include them so their selected-format files can be replaced after processing?'))
+            skip = box.addButton(tr('Skip Existing'), QMessageBox.ButtonRole.AcceptRole)
+            replace = box.addButton(tr('Include for Replacement'), QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton(tr('Cancel'), QMessageBox.ButtonRole.RejectRole)
             box.exec()
             if box.clickedButton() is replace:
                 self._session_replace_existing = True
@@ -9430,10 +9444,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self.resize(1320, max(self.height(), 700))
             self._set_work_progress_visible(True)
             self.preview_table.setRowCount(0)
-            self.preview_summary.setText(f'Loading {self.current_source.display_name} chapter information and checking your Calibre library...')
+            self.preview_summary.setText(tr('Loading {} chapter information and checking your Calibre library...').format(self.current_source.display_name))
             self.progress.setDeterminateValue(0)
-            self.progress_text.setText('Preparing Finalization...')
-            self.add_log('Preparing Finalization...')
+            self.progress_text.setText(tr('Preparing Finalization...'))
+            self.add_log(tr('Preparing Finalization...'))
             self.preview_table.setVisible(True)
             self.preview_btn.setEnabled(False)
             self.download_btn.setEnabled(False)
@@ -9471,7 +9485,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 request_id != self._preview_request_id or build_signature != self.current_signature()):
             return
         self.progress.setDeterminateValue(percent)
-        self.progress_text.setText(text)
+        self.progress_text.setText(tr(text))
 
     def _sync_cover_mode_controls(self):
         mode=self.cover_mode.currentData()
@@ -9485,8 +9499,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if local:
             notes.update(keep='Use the imported cover checkbox above to include the unchanged artwork.',
                          stamp='Uses the imported cover artwork with the MangaAnkā stamp.')
-        self.cover_mode_note.setText(notes[mode] + (' The imported cover page remains in the reading sequence.'
-                                                  if local else ' Covers are separate from manga pages.'))
+        self.cover_mode_note.setText(tr(notes[mode]) + ' ' + tr('The imported cover page remains in the reading sequence.'
+                                                  if local else 'Covers are separate from manga pages.'))
         if hasattr(self, '_import_books'): self._sync_import_cover_controls()
 
     def _cover_mode_changed(self, *_args):
@@ -9532,19 +9546,19 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def _show_cover_preview(self):
         if not self.preview_data or self.preview_signature != self.current_signature():
-            info_dialog(self,'Preview Cover','Final Outputs are not ready.',show=True)
+            info_dialog(self,tr('Preview Cover'),tr('Final Outputs are not ready.'),show=True)
             return
         rows=self.preview_data.get('rows') or []
         index=getattr(self,'_review_focus_row',0)
         if not 0 <= index < len(rows): return
         row=rows[index]
-        dialog=QDialog(self); dialog.setWindowTitle('Cover Preview')
+        dialog=QDialog(self); dialog.setWindowTitle(tr('Cover Preview'))
         layout=QVBoxLayout(dialog)
         heading=QLabel(row['title']); heading.setWordWrap(True); layout.addWidget(heading)
         cover=QLabel(); cover.setFixedSize(220,300)
         cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(cover,0,Qt.AlignmentFlag.AlignHCenter)
-        status=QLabel('Calibre metadata cover'); status.setWordWrap(True); layout.addWidget(status)
+        status=QLabel(tr('Calibre metadata cover')); status.setWordWrap(True); layout.addWidget(status)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(dialog.reject); layout.addWidget(buttons)
         def display():
@@ -9553,10 +9567,10 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             blob=row.get('cover_thumbnail')
             if blob:
                 pixmap=QPixmap(); pixmap.loadFromData(blob); cover.setPixmap(pixmap)
-                status.setText('Calibre metadata cover')
+                status.setText(tr('Calibre metadata cover'))
             else:
                 cover.clear()
-                cover.setText({'loading':'Updating cover…', 'error':'Cover unavailable'}.get(row.get('cover_state'),'No cover selected'))
+                cover.setText(tr({'loading':'Updating cover…', 'error':'Cover unavailable'}.get(row.get('cover_state'),'No cover selected')))
                 status.setText(row.get('cover_error') or 'Calibre metadata cover')
         timer=QTimer(dialog); timer.setInterval(100); timer.timeout.connect(display)
         display(); timer.start(); dialog.exec(); timer.stop(); dialog.deleteLater()
@@ -9617,7 +9631,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 editor.setText(format_series_index(value)); return
             self._set_output_override(row, 'series_index', value)
             editor.setText(format_series_index(value))
-            self.workflow_hint.setText(f'Series # set to {format_series_index(value)}. Cover and output metadata updated.')
+            self.workflow_hint.setText(tr('Series # set to {}. Cover and output metadata updated.').format(format_series_index(value)))
             self._update_workflow_actions()
         editor.editingFinished.connect(commit)
         host=QWidget(); layout=QVBoxLayout(host); layout.setContentsMargins(4,4,4,4)
@@ -9657,17 +9671,17 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         for row,value in zip(rows,dialog.values): self._set_output_override(row,'series_index',value,refresh=False)
         self._refresh_output_metadata()
         self.on_preview_ready(self.preview_data)
-        self.workflow_hint.setText(f'Series numbers applied to {len(rows)} checked book(s).')
+        self.workflow_hint.setText(tr('Series numbers applied to {} checked book(s).').format(len(rows)))
 
     def _edit_output_metadata(self):
         if self._download_in_progress or not self.preview_data: return
         if self.preview_signature != self.current_signature(): return
         index=self.preview_table.currentRow(); rows=self.preview_data['rows']
         if not 0 <= index < len(rows) or rows[index].get('existing'): return
-        row=rows[index]; dialog=QDialog(self); dialog.setWindowTitle('Edit Output Book')
+        row=rows[index]; dialog=QDialog(self); dialog.setWindowTitle(tr('Edit Output Book'))
         form=QFormLayout(dialog); controls={}
         for field in ('title','series','author'):
-            controls[field]=QLineEdit(row.get(field,'')); form.addRow(field.title()+':',controls[field])
+            controls[field]=QLineEdit(row.get(field,'')); form.addRow(tr(field.title())+':',controls[field])
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         form.addRow(buttons); buttons.accepted.connect(dialog.accept); buttons.rejected.connect(dialog.reject)
         if dialog.exec() != QDialog.DialogCode.Accepted or not controls['title'].text().strip(): return
@@ -9725,7 +9739,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 for legacy_key in unresolved:
                     self._output_metadata_overrides.pop(legacy_key,None)
                 self.add_log('Some earlier metadata edits have ambiguous output identities. Original edits retained; review each affected book before processing.')
-                self.workflow_hint.setText('Earlier metadata edits need review; see Activity Log.')
+                self.workflow_hint.setText(tr('Earlier metadata edits need review; see Activity Log.'))
         self._output_override_scope=scope
         for row in rows:
             _base, applied_author, applied_series = self._applied_metadata_values()
@@ -9752,7 +9766,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         status_text = 'In Calibre' if item.get('existing') else ('Ready' if str(item.get('status') or '').lower() in ('will download','ready') else str(item.get('status') or 'Ready'))
         page_value=item.get('pages')
         source_label=item.get('source_name') or self.current_source.display_name
-        vals = [item['format'].upper(), item['title'], source_label, format_page_count(page_value), status_text]
+        vals = [item['format'].upper(), item['title'], source_label, format_page_count(page_value), tr(status_text)]
         for c, val in zip((2,4,5,6,7), vals):
             cell=QTableWidgetItem(str(val)); cell.setTextAlignment(center)
             cell.setFlags(edit_flags if c == 4 and not item.get('existing') else read_flags)
@@ -9779,16 +9793,16 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         can_download = int(self.preview_data.get('selected_download_count') or 0) > 0
         self._update_workflow_actions()
         self._update_live_preview_action()
-        self.progress_text.setText('Finalization ready.' if can_download else 'All selected items already exist in Calibre.')
+        self.progress_text.setText(tr('Finalization ready.') if can_download else tr('All selected items already exist in Calibre.'))
         if can_download:
             action='Process' if self.workflow_mode == 'import' else 'Download'
-            self.add_log(f'Finalization ready. Check Final Outputs, then choose {action} & Add to Calibre.')
+            self.add_log(tr('Finalization ready. Check Final Outputs, then choose {} & Add to Calibre.').format(tr(action)))
         elif self.workflow_mode == 'import':
-            self.progress_text.setText('No books selected for processing.')
-            self.add_log('No books selected for processing. Select a book in Final Outputs to continue.')
+            self.progress_text.setText(tr('No books selected for processing.'))
+            self.add_log(tr('No books selected for processing. Select a book in Final Outputs to continue.'))
         else:
-            self.add_log('Nothing to download. Every selected item is already in Calibre.')
-            info_dialog(self, 'MangaAnkā', 'All selected items already exist in Calibre. Nothing will be downloaded.', show=True)
+            self.add_log(tr('Nothing to download. Every selected item is already in Calibre.'))
+            info_dialog(self, 'MangaAnkā', tr('All selected items already exist in Calibre. Nothing will be downloaded.'), show=True)
         self.rebuild_finalization_btn.setVisible(False)
         self._set_work_progress_visible(False)
         self._refresh_output_covers()
@@ -9843,7 +9857,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.preview_data['selected_download_count'] = selected_count
         self.preview_data['selected_pages'] = selected_pages
         self.preview_data['selected_estimated_bytes'] = est
-        est_s = 'Size unknown' if est is None else (f'~{est/(1024**3):.2f} GB' if est >= 1024**3 else f'~{est/(1024**2):.1f} MB')
+        est_s = tr('Size unknown') if est is None else (f'~{est/(1024**3):.2f} GB' if est >= 1024**3 else f'~{est/(1024**2):.1f} MB')
         pages_s = format_page_count(selected_pages)
         existing_count = int(self.preview_data.get('existing_count', 0) or 0)
         replacement_count = int(self.preview_data.get('replacement_count', 0) or 0)
@@ -9855,17 +9869,17 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         chapter_mode=bool(self.preview_data.get('chapter_mode'))
         standalone_selected=any(bool(r.get('selected')) and r.get('volume') is None for r in rows)
         if existing_count or replacement_count:
-            work_label=f'{selected_count} to create'
-            replacement_label=f'   •   {replacement_count} replacing' if replacement_count else ''
-            existing_label=f'   •   {existing_count} skipped' if existing_count else ''
-            first_line = f"{work_label}{replacement_label}{existing_label}   •   {pages_s} pages   •   {est_s}"
+            work_label=tr('{} to create').format(selected_count)
+            replacement_label='   •   ' + tr('{} replacing').format(replacement_count) if replacement_count else ''
+            existing_label='   •   ' + tr('{} skipped').format(existing_count) if existing_count else ''
+            first_line = f"{work_label}{replacement_label}{existing_label}   •   {pages_s} {tr('Pages')}   •   {est_s}"
         else:
             grouped_chapters=chapter_mode and self.preview_data.get('chapter_output_mode') != ChapterOutputMode.INDIVIDUAL_CHAPTERS.value
             noun = 'volume' if grouped_chapters else ('chapter' if chapter_mode else ('item' if standalone_selected else 'volume'))
             if self.workflow_mode == 'import': noun = 'book'
-            first_line = f"{selected_count} {noun}{'s' if selected_count != 1 else ''}   •   {pages_s} pages   •   {est_s}"
+            first_line = f"{selected_count} {tr(noun if selected_count == 1 else noun + 's')}   •   {pages_s} {tr('Pages')}   •   {est_s}"
         format_text=self.output_format.currentData().upper() if hasattr(self,'output_format') else 'CBZ'
-        self.preview_summary.setText(first_line + f"<br>{layout_text}   •   {language_text}   •   {format_text}")
+        self.preview_summary.setText(first_line + f"<br>{tr(layout_text)}   •   {tr(language_text)}   •   {format_text}")
         self._update_workflow_actions()
         if hasattr(self, 'pairing_preview_btn'):
             self._update_live_preview_action()
@@ -9882,11 +9896,11 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._update_preview_button_for_volume_selection()
         self.download_btn.setEnabled(False)
         self.preview_table.setVisible(True)
-        self.preview_summary.setText('Final Outputs could not be prepared.')
-        self.progress_text.setText('Finalization preparation failed')
+        self.preview_summary.setText(tr('Final Outputs could not be prepared.'))
+        self.progress_text.setText(tr('Finalization preparation failed'))
         self.workflow_hint.setText(str(msg))
         self.rebuild_finalization_btn.setVisible(True)
-        self.add_log(f'Finalization preparation failed: {msg}')
+        self.add_log(tr('Finalization preparation failed: {}').format(msg))
         self._set_work_progress_visible(False)
 
     def on_preview_cancelled(self, request_id, build_signature):
@@ -9899,13 +9913,13 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._review_cancel_requested=False
         self.preview_worker = None
         self.progress.setDeterminateValue(0)
-        self.progress_text.setText('Finalization preparation cancelled.')
-        self.preview_summary.setText('Finalization preparation cancelled. Upstream selections are unchanged.')
+        self.progress_text.setText(tr('Finalization preparation cancelled.'))
+        self.preview_summary.setText(tr('Finalization preparation cancelled. Upstream selections are unchanged.'))
         self._set_cancel_action(False)
         self._update_preview_button_for_volume_selection()
         self._update_workflow_actions()
         self.rebuild_finalization_btn.setVisible(True)
-        self.add_log('Finalization preparation cancelled.')
+        self.add_log(tr('Finalization preparation cancelled.'))
         self._set_work_progress_visible(False)
 
     def _on_preview_worker_finished(self, worker, request_id, build_signature):
@@ -9967,25 +9981,25 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.pairing_preview_btn.setVisible(True)
         self.pairing_preview_btn.setEnabled(bool(target))
         if self.pairing_preview_worker and self.pairing_preview_worker.isRunning():
-            self.pairing_preview_btn.setText('Refresh Preview')
-            self.live_preview_status.setText('Loading a bounded preview sample…')
+            self.pairing_preview_btn.setText(tr('Refresh Preview'))
+            self.live_preview_status.setText(tr('Loading a bounded preview sample…'))
         elif not target:
-            self.pairing_preview_btn.setText('Refresh Preview')
-            self.live_preview_status.setText('Select reading pages on Choose Manga to populate the preview.')
+            self.pairing_preview_btn.setText(tr('Refresh Preview'))
+            self.live_preview_status.setText(tr('Select reading pages on Choose Manga to populate the preview.'))
         elif self.workflow_state.preview_state == 'failed':
-            self.pairing_preview_btn.setText('Refresh Preview')
+            self.pairing_preview_btn.setText(tr('Refresh Preview'))
         elif self._live_preview_stale:
-            self.pairing_preview_btn.setText('Refresh Preview')
-            self.live_preview_status.setText('Updating preview for the current selection…')
+            self.pairing_preview_btn.setText(tr('Refresh Preview'))
+            self.live_preview_status.setText(tr('Updating preview for the current selection…'))
         elif key in self._live_preview_samples and self.workflow_state.preview_state == 'ready':
-            self.pairing_preview_btn.setText('Refresh Preview')
+            self.pairing_preview_btn.setText(tr('Refresh Preview'))
             if self._detail_page is None and self._screen_emulation_id != NONE_PROFILE_ID:
-                self.live_preview_status.setText('Kobo Libra Colour is selected; simulation appears in single-page Detail Preview.')
+                self.live_preview_status.setText(tr('Kobo Libra Colour is selected; simulation appears in single-page Detail Preview.'))
             else:
                 self.live_preview_status.setText('Adjustments update this preview automatically. Refresh only when you want to reload the local sample.' if self.workflow_mode == 'import' else 'Adjustments update this preview automatically. Refresh only when you want to download the source sample again.')
         else:
-            self.pairing_preview_btn.setText('Refresh Preview')
-            self.live_preview_status.setText('Preparing a bounded reading-page preview…')
+            self.pairing_preview_btn.setText(tr('Refresh Preview'))
+            self.live_preview_status.setText(tr('Preparing a bounded reading-page preview…'))
 
     def open_pairing_preview(self, _checked=False, automatic=False):
         if self.pairing_preview_worker and self.pairing_preview_worker.isRunning():
@@ -9994,15 +10008,15 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.pairing_preview_worker.cancel()
             self._live_preview_request_id += 1
             self._processing_pending=True
-            self.progress_text.setText('Updating Live Preview…')
+            self.progress_text.setText(tr('Updating Live Preview…'))
             self._set_work_progress_visible(False)
-            self.pairing_preview_btn.setText('Refresh Preview')
+            self.pairing_preview_btn.setText(tr('Refresh Preview'))
             return
         if self.workflow_state.stage != 'book_customization':
             return
         target=self._preview_sample_target()
         if not target:
-            self.live_preview_status.setText('Select reading pages on Choose Manga to populate the preview.')
+            self.live_preview_status.setText(tr('Select reading pages on Choose Manga to populate the preview.'))
             return
         self._clear_detail_preview()
         self._invalidate_processing_render()
@@ -10013,12 +10027,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._active_preview_sample_key=sample_key
         self._live_preview_stale=False
         self._refresh_framing_label()
-        self.pairing_preview_btn.setText('Refresh Preview')
+        self.pairing_preview_btn.setText(tr('Refresh Preview'))
         self.pairing_preview_btn.setEnabled(True)
         self._set_work_progress_visible(True)
         self.progress.setValue(0)
-        self.progress_text.setText(f'Building Live Preview for {label}...')
-        self.add_log(f'Building Live Preview for {label}...')
+        self.progress_text.setText(tr('Building Live Preview for {}...').format(label))
+        self.add_log(tr('Building Live Preview for {}...').format(label))
         if self.workflow_mode == 'import':
             self.pairing_preview_worker = LocalPreviewWorker(target['book'],self.page_layout.currentData(),self.reading_direction.currentData())
         else:
@@ -10048,7 +10062,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self.workflow_state.stage != 'book_customization'):
             return
         self.progress.setValue(pct)
-        self.progress_text.setText(text)
+        self.progress_text.setText(tr(text))
 
     def _reset_pairing_preview_button(self):
         self._update_live_preview_action()
@@ -10062,7 +10076,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             pic=QToolButton(); pic.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             pixmap=QPixmap(); pixmap.loadFromData(blob); pic.setIcon(QIcon(pixmap)); pic.setIconSize(pixmap.size())
             width, height = data['dimensions'][number]
-            pic.setText(f'Output page {number}\n{width} × {height}')
+            pic.setText(tr('Output page {}\n{} × {}').format(number, width, height))
             pic.setAccessibleName(f'Open detail for output page {number}, {width} by {height} pixels')
             pic.clicked.connect(lambda _checked=False, n=number: self._open_preview_detail(n))
             layout.addWidget(pic)
@@ -10082,7 +10096,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.workflow_state.mark_preview_ready()
         self._schedule_processing_render(immediate=True)
         self._reset_pairing_preview_button()
-        self.progress_text.setText('Preview sample acquired. Rendering locally…')
+        self.progress_text.setText(tr('Preview sample acquired. Rendering locally…'))
         self._set_work_progress_visible(False)
 
     def on_pairing_preview_cancelled(self, request_id=None):
@@ -10090,9 +10104,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             return
         self._reset_pairing_preview_button()
         self.progress.setValue(0)
-        self.progress_text.setText('Live Preview cancelled.')
+        self.progress_text.setText(tr('Live Preview cancelled.'))
         self._set_work_progress_visible(False)
-        self.add_log('Live Preview cancelled. Temporary preview images were discarded.')
+        self.add_log(tr('Live Preview cancelled. Temporary preview images were discarded.'))
 
     def on_pairing_preview_failed(self, msg, request_id=None, sample_key=None):
         if self._closing or request_id != self._live_preview_request_id or sample_key != self._live_preview_signature_value():
@@ -10100,11 +10114,11 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.workflow_state.mark_preview_failed()
         self._processing_pending=False
         self._reset_pairing_preview_button()
-        self.live_preview_status.setText(f'Preview failed: {msg}. Use Refresh Preview to retry.')
+        self.live_preview_status.setText(tr('Preview failed: {}. Use Refresh Preview to retry.').format(msg))
         self.progress.setValue(0)
-        self.progress_text.setText('Live Preview failed.')
+        self.progress_text.setText(tr('Live Preview failed.'))
         self._set_work_progress_visible(False)
-        self.add_log(f'Live Preview failed: {msg}')
+        self.add_log(tr('Live Preview failed: {}').format(msg))
 
     def maybe_offer_virtual_library(self):
         self.destination.api()
@@ -10112,14 +10126,14 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if VL_NAME in vls or not prefs['ask_virtual_library']:
             return
         box = QMessageBox(self)
-        box.setWindowTitle('MangaAnkā Virtual Library')
+        box.setWindowTitle(tr('MangaAnkā Virtual Library'))
         box.setWindowIcon(self.icon)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setText('Create a MangaAnkā Virtual Library?')
-        box.setInformativeText('Keep MangaAnkā downloads separate from other books in your Calibre view.')
-        create = box.addButton('Create Virtual Library', QMessageBox.ButtonRole.AcceptRole)
-        box.addButton('Not Now', QMessageBox.ButtonRole.RejectRole)
-        dont = QCheckBox("Don't ask again")
+        box.setText(tr('Create a MangaAnkā Virtual Library?'))
+        box.setInformativeText(tr('Keep MangaAnkā downloads separate from other books in your Calibre view.'))
+        create = box.addButton(tr('Create Virtual Library'), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr('Not Now'), QMessageBox.ButtonRole.RejectRole)
+        dont = QCheckBox(tr("Don't ask again"))
         box.setCheckBox(dont)
         box.exec()
         self.destination.api()
@@ -10127,7 +10141,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if box.clickedButton() is create:
             vls[VL_NAME] = f'tags:="{VL_TAG}"'
             self.db.set_pref('virtual_libraries', vls)
-            self.add_log('Created MangaAnkā Virtual Library.')
+            self.add_log(tr('Created MangaAnkā Virtual Library.'))
             try:
                 self.db.clear_search_caches()
             except Exception: pass
@@ -10150,7 +10164,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             editor = self.preview_table.cellWidget(index,3)
             rows = (self.preview_data or {}).get('rows') or ()
             if editor is not None: editor.setEnabled(not locked and index < len(rows) and not rows[index].get('existing'))
-        for name in ('output_format','volume_mode_btn','chapter_mode_btn','import_mode_btn',
+        for name in ('reading_combo','show_other_languages','output_format','volume_mode_btn','chapter_mode_btn','import_mode_btn',
                      'import_browse_btn','import_table','import_select_btn','import_clear_btn','import_remove_btn'):
             control=getattr(self,name,None)
             if control is not None: control.setEnabled(not locked)
@@ -10183,7 +10197,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self.preview_btn.setEnabled(False)
             self.download_btn.setEnabled(False)
             self._set_cancel_action(True,'Cancel Processing' if self.workflow_mode == 'import' else 'Cancel Download')
-            self.workflow_hint.setText('Processing in progress. Settings are locked until it finishes or is cancelled.')
+            self.workflow_hint.setText(tr('Processing in progress. Settings are locked until it finishes or is cancelled.'))
         else:
             for control in (
                 self.search_box, self.prefer_colored, self.search_btn, self.url, self.load_btn,
@@ -10203,8 +10217,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             try: self._update_volume_selection_hint()
             except Exception: pass
             try:
-                self.language.setEnabled(bool(self.loaded_metadata))
-                paired = self.page_layout.currentData() == 'paired_landscape'
+                self.language.setEnabled(bool(self.loaded_metadata and self.loaded_metadata.get('available_languages')))
+                paired = self.page_layout.currentData() == 'paired_landscape' or self.output_format.currentData() == 'epub'
                 self.reading_direction.setEnabled(paired)
                 self.reading_direction_label.setEnabled(paired)
             except Exception: pass
@@ -10251,7 +10265,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             if self.preview_signature != self.current_signature() or not self.preview_data:
                 raise ValueError('Final Outputs are out of date. Refresh them before downloading.')
             if int(self.preview_data.get('selected_download_count', self.preview_data.get('download_count', 0)) or 0) <= 0:
-                info_dialog(self, 'MangaAnkā', 'No Final Outputs are selected for download.', show=True)
+                info_dialog(self, 'MangaAnkā', tr('No Final Outputs are selected for download.'), show=True)
                 return
             self.maybe_offer_virtual_library()
             self._check_download_disk_space()
@@ -10262,7 +10276,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._set_download_ui_locked(True)
             self._toggle_activity_log(True)
             self._set_work_progress_visible(True)
-            self.log.clear(); self._activity_history.clear(); self.progress.setValue(0); self.progress_text.setText('Starting...')
+            self.log.clear(); self._activity_history.clear(); self.progress.setValue(0); self.progress_text.setText(tr('Starting...'))
             fetch_s, fetch_e = s, e
             if self._using_entire_series:
                 fetch_s, fetch_e = None, None
@@ -10300,7 +10314,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
     def on_progress(self, pct, text):
         if self._closing:
             return
-        self.progress.setValue(pct); self.progress_text.setText(text)
+        self.progress.setValue(pct); self.progress_text.setText(tr(text))
 
     def on_stats(self, d):
         if self._closing:
@@ -10311,30 +10325,31 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         vi, vt = d.get('job_index', 0), d.get('job_total', 0)
         vd, vtot = d.get('volume_pages_done', 0), d.get('volume_pages_total', 0)
         done, total = d.get('pages_done', 0), d.get('pages_total', 0)
-        parts = [f'Batch {pct}%']
+        parts = [tr('Batch') + f' {pct}%']
         if d.get('chapter_total'):
-            parts.extend((f'Output {vi}/{vt}',f'Chapter {d["chapter_index"]}/{d["chapter_total"]}',
-                          f'Page {d["chapter_pages_done"]}/{d["chapter_pages_total"]}'))
+            parts.extend((tr('Output') + f' {vi}/{vt}',tr('Chapter') + f' {d["chapter_index"]}/{d["chapter_total"]}',
+                          tr('Page') + f' {d["chapter_pages_done"]}/{d["chapter_pages_total"]}'))
             parts.append(format_speed(d.get('bytes_per_second')))
             self.progress_text.setText(' · '.join(parts))
-            self.progress_text.setToolTip(self.progress_text.toolTip()+f'\n{d.get("output_label","")} · Chapter {d.get("chapter_label","")}\n{done} pages downloaded. Batch progress includes processing, writing and Calibre import.')
+            self.progress_text.setToolTip(self.progress_text.text() + '\n' +
+                tr('{} pages downloaded. Batch progress includes processing, writing and Calibre import.').format(done))
             return
         if d.get('output_label'):
             label=d['output_label']
-            parts.append(f'Output {vi}/{vt} · {label}' + (f': {vd}/{vtot} pages' if vtot else ''))
+            parts.append(tr('Output') + f' {vi}/{vt} · {label}' + (f': {vd}/{vtot} ' + tr('Pages') if vtot else ''))
         elif vol is not None:
             try: vol_s = f'{float(vol):g}'
             except Exception: vol_s = str(vol)
             if vtot:
-                parts.append(f'Volume {vol_s} ({vi}/{vt}): {vd}/{vtot} pages')
+                parts.append(tr('Volume') + f' {vol_s} ({vi}/{vt}): {vd}/{vtot} ' + tr('Pages'))
             else:
-                parts.append(f'Volume {vol_s} ({vi}/{vt})')
+                parts.append(tr('Volume') + f' {vol_s} ({vi}/{vt})')
         if total:
-            parts.append(f'Overall: {done}/{total} pages')
+            parts.append(tr('Overall') + f': {done}/{total} ' + tr('Pages'))
             parts.append(f'{pct}%')
         parts.append(format_speed(d.get('bytes_per_second')))
         eta = d.get('eta_seconds')
-        parts.append('ETA ~' + format_eta(eta) if eta is not None else 'calculating ETA...')
+        parts.append(tr('ETA ~') + format_eta(eta) if eta is not None else tr('calculating ETA...'))
         self.progress_text.setText('  |  '.join(parts))
 
     def cancel_download(self):
@@ -10363,7 +10378,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._enrichment_received=True
             self.search_workers={}
             self._search_status_timer.stop()
-            self.search_btn.setEnabled(True); self.search_btn.setText('Search'); self._set_cancel_action(False)
+            self.search_btn.setEnabled(True); self.search_btn.setText(tr('Search')); self._set_cancel_action(False)
             more=any(self._search_has_more.values()); self.show_more_btn.setVisible(more); self.show_more_btn.setEnabled(more)
             self.add_log('Provider search cancelled with all providers settled; completed results preserved for final reconciliation.')
             self._finish_coordinated_search()
@@ -10372,13 +10387,13 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._review_cancel_requested=True
             self.preview_worker.requestInterruption()
             self._set_cancel_action(False)
-            self.progress_text.setText('Cancelling Finalization preparation after the current request...')
-            self.add_log('Finalization cancellation requested.')
+            self.progress_text.setText(tr('Cancelling Finalization preparation after the current request...'))
+            self.add_log(tr('Finalization cancellation requested.'))
             return
         if self.worker:
             self.worker.cancel()
             self._set_cancel_action(False)
-            self.progress_text.setText('Cancelling safely after the current request...')
+            self.progress_text.setText(tr('Cancelling safely after the current request...'))
             self.add_log('Cancellation requested. Stopping local processing and cleaning temporary files...' if self.workflow_mode == 'import' else 'Cancellation requested. Finishing the current network/file operation, then cleaning temporary files...')
 
     def _record_unfinished_outputs(self, message, status):
@@ -10401,7 +10416,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._update_preview_button_for_volume_selection()
         self._update_workflow_actions()
         self._set_cancel_action(False)
-        self.progress_text.setText('Cancelled. Temporary partial files were cleaned up.')
+        self.progress_text.setText(tr('Cancelled. Temporary partial files were cleaned up.'))
         self.add_log('Processing cancelled. Temporary files were cleaned up; Calibre was not changed.' if self.workflow_mode == 'import' else 'Download cancelled. Temporary partial files were cleaned up; Calibre was not changed for unfinished volumes.')
 
     def on_failed(self, msg):
@@ -10415,7 +10430,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._update_preview_button_for_volume_selection()
         self._update_workflow_actions()
         self._set_cancel_action(False)
-        self.progress_text.setText('Failed')
+        self.progress_text.setText(tr('Failed'))
         self._show_download_failure(msg)
 
     def _show_download_failure(self, msg):
@@ -10426,7 +10441,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         box.setIcon(QMessageBox.Icon.Critical)
         box.setText(msg)
         action = 'Process' if self.workflow_mode == 'import' else 'Download'
-        box.setInformativeText(f'You can choose {action} & Add to Calibre again to retry the same finalized selection.')
+        box.setInformativeText(tr('You can choose {} & Add to Calibre again to retry the same finalized selection.').format(action))
         box.exec()
 
     def _replace_existing_book(self, book_id, item, author, series, language):
@@ -10455,7 +10470,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def show_manganana_library(self):
         if not self.destination.available():
-            self.add_log('Return to the destination library to use this results action.'); return
+            self.add_log(tr('Return to the destination library to use this results action.')); return
         try:
             self.gui.apply_virtual_library(VL_NAME)
             return
@@ -10468,7 +10483,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def show_added_books(self, ids):
         if not self.destination.available():
-            self.add_log('Return to the destination library to select its imported books.'); return
+            self.add_log(tr('Return to the destination library to select its imported books.')); return
         try:
             self.gui.library_view.select_rows(set(ids))
         except Exception:
@@ -10476,12 +10491,12 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def retry_failed(self, failed_volumes, failed_bonus=False):
         if not self.preview_data or self.preview_signature != self.current_signature():
-            info_dialog(self, 'Retry failed volumes', 'Final Outputs have changed. Refresh them before retrying.', show=True)
+            info_dialog(self, tr('Retry failed volumes'), tr('Final Outputs have changed. Refresh them before retrying.'), show=True)
             return
         self.preview_data['selected_volumes'] = [float(v) for v in failed_volumes]
         self.preview_data['include_bonus'] = bool(failed_bonus)
         self.preview_data['selected_download_count'] = len(failed_volumes) + (1 if failed_bonus else 0)
-        self.add_log('Retrying failed download item(s)...')
+        self.add_log(tr('Retrying failed download item(s)...'))
         self.start_download()
 
     def completion_dialog(self, added, skipped, duplicates, pages, final_bytes, elapsed, ids, failures, failed_bonus=False, import_anomalies=(), ledger=None):
@@ -10496,41 +10511,37 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         speed = final_bytes / elapsed if elapsed > 0 else 0
         size_s = f'{final_bytes/(1024**2):.1f} MB' if final_bytes < 1024**3 else f'{final_bytes/(1024**3):.2f} GB'
         box = CompletionDialog(self)
-        box.setWindowTitle('MangaAnkā · Results')
+        box.setWindowTitle(tr('MangaAnkā · Results'))
         box.setWindowIcon(self.icon)
-        box.setText(f'{operation} and Calibre import completed.' if not failures else f'{operation} completed with some failed items.')
+        box.setText(tr('{} and Calibre import completed.').format(tr(operation)) if not failures else tr('{} completed with some failed items.').format(tr(operation)))
         failed_text = ', '.join(str(x) for x in failures) if failures else 'None'
         box.setInformativeText(
-            f'Books added or updated: {added}\n'
-            f'{skipped_label}: {skipped}\n'
-            f'Duplicates rejected by Calibre: {duplicates}\n'
-            f'Unclassified Calibre import responses: {len(import_anomalies or ())}\n'
-            f'Failed items: {failed_text}\n'
-            f'{pages_label}: {pages}\n'
-            f'Final output size: {size_s}\n'
-            f'Elapsed time: {format_eta(elapsed)}\n'
-            f'Average speed: {format_speed(speed)}'
+            tr('Books added or updated: {}\n{}: {}\nDuplicates rejected by Calibre: {}\nUnclassified Calibre import responses: {}\nFailed items: {}\n{}: {}\nFinal output size: {}\nElapsed time: {}\nAverage speed: {}').format(added, tr(skipped_label), skipped, duplicates, len(import_anomalies or ()), tr(failed_text), tr(pages_label), pages, size_s, format_eta(elapsed), format_speed(speed))
         )
         if ledger is not None:
             counts=ledger['counts']
-            text=(f'Imported: {counts["imported"]}\nUpdated: {counts["updated"]}\nSkipped: {counts["skipped"]}\n'
-                  f'Conflicted: {counts["conflicted"]}\nFailed: {counts["failed"]}\nCancelled: {counts["cancelled"]}')
-            if ledger.get('recovery_directory'): text+='\nPrepared files: '+str(ledger['recovery_directory'])
-            if ledger.get('recovery_remaining'):
-                text+='\nStill unresolved from the original batch: '+str(len(ledger['recovery_remaining']))
-            if ledger.get('retry_of'): text+='\nOriginal accounting: '+str(ledger['retry_of'])
-            if ledger.get('destination_library'): text+='\nDestination library: '+ledger['destination_library']['path']
-            box.setText('Output results')
+            lines = [tr(key.title()) + ': ' + str(counts[key]) for key in
+                     ('imported', 'updated', 'skipped', 'conflicted', 'failed', 'cancelled')]
+            for key, label in (('recovery_directory', 'Prepared files'),
+                               ('recovery_remaining', 'Still unresolved from the original batch'),
+                               ('retry_of', 'Original accounting'), ('destination_library', 'Destination library')):
+                value = ledger.get(key)
+                if value:
+                    if key == 'recovery_remaining': value = len(value)
+                    if key == 'destination_library': value = value['path']
+                    lines.append(tr(label) + ': ' + str(value))
+            text = '\n'.join(lines)
+            box.setText(tr('Output results'))
             box.setInformativeText(text)
             box.setLedger(ledger)
         box.addButton('OK', QMessageBox.ButtonRole.AcceptRole)
-        show_lib = box.addButton('Open MangaAnkā Library', QMessageBox.ButtonRole.ActionRole)
-        show_added = box.addButton('Show Added Books', QMessageBox.ButtonRole.ActionRole) if ids else None
-        retry = box.addButton('Retry Failed', QMessageBox.ButtonRole.ActionRole) if failures and ledger is None else None
+        show_lib = box.addButton(tr('Open MangaAnkā Library'), QMessageBox.ButtonRole.ActionRole)
+        show_added = box.addButton(tr('Show Added Books'), QMessageBox.ButtonRole.ActionRole) if ids else None
+        retry = box.addButton(tr('Retry Failed'), QMessageBox.ButtonRole.ActionRole) if failures and ledger is None else None
         retained = (ledger or {}).get('recovery_directory')
-        open_files = box.addButton('Open Prepared Files', QMessageBox.ButtonRole.ActionRole) if retained and Path(retained).is_dir() else None
-        retry_import = box.addButton('Retry Prepared Imports', QMessageBox.ButtonRole.ActionRole) if session is not None and session.pending else None
-        keep_files = box.addButton('Keep Files & Continue', QMessageBox.ButtonRole.ActionRole) if session is not None and session.pending else None
+        open_files = box.addButton(tr('Open Prepared Files'), QMessageBox.ButtonRole.ActionRole) if retained and Path(retained).is_dir() else None
+        retry_import = box.addButton(tr('Retry Prepared Imports'), QMessageBox.ButtonRole.ActionRole) if session is not None and session.pending else None
+        keep_files = box.addButton(tr('Keep Files & Continue'), QMessageBox.ButtonRole.ActionRole) if session is not None and session.pending else None
         box.exec()
         clicked = box.clickedButton()
         if clicked is show_lib:
@@ -10571,11 +10582,11 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
 
     def _ask_output_duplicate(self, item, book_id):
         box=QMessageBox(self)
-        box.setWindowTitle('Existing MangaAnkā output')
-        box.setText(f'{item["title"]} is already in Calibre.')
-        skip=box.addButton('Keep Existing',QMessageBox.ButtonRole.AcceptRole)
-        replace=box.addButton('Replace This Format',QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton('Cancel Import',QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(tr('Existing MangaAnkā output'))
+        box.setText(tr('{} is already in Calibre.').format(item['title']))
+        skip=box.addButton(tr('Keep Existing'),QMessageBox.ButtonRole.AcceptRole)
+        replace=box.addButton(tr('Replace This Format'),QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr('Cancel Import'),QMessageBox.ButtonRole.RejectRole)
         box.exec()
         return 'skip' if box.clickedButton() is skip else 'replace' if box.clickedButton() is replace else 'cancel'
 

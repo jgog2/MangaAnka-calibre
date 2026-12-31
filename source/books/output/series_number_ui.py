@@ -1,4 +1,5 @@
 """Preview output numbering without changing acquisition identities."""
+from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (QVBoxLayout, QFormLayout, QLabel, QLineEdit,
                      QTableWidget, QTableWidgetItem, QHeaderView,
                      QAbstractItemView, QDialogButtonBox)
@@ -13,19 +14,19 @@ from calibre_plugins.manganana.books.output.output_series_metadata import (
 class SeriesNumberDialog(QDialog):
     def __init__(self, rows, parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Set Series Numbers')
+        self.setWindowTitle(tr('Set Series Numbers'))
         self.rows = tuple(rows)
         self.values = None
         layout = QVBoxLayout(self)
-        text = ('Change the series number for this checked book.' if len(rows) == 1 else
-                f'Number {len(rows)} books checked in the Use column, in table order.')
+        text = (tr('Change the series number for this checked book.') if len(rows) == 1 else
+                tr('Number {} books checked in the Use column, in table order.').format(len(rows)))
         heading = QLabel(text); heading.setWordWrap(True); layout.addWidget(heading)
         form = QFormLayout()
         self.start = QLineEdit(format_series_index(planned_series_index(rows[0])))
         self.start.setAccessibleName('Series number' if len(rows) == 1 else 'First series number')
         self.step = QLineEdit('1'); self.step.setAccessibleName('Increase by')
-        form.addRow('Series number:' if len(rows) == 1 else 'First number:', self.start)
-        if len(rows) > 1: form.addRow('Increase by:', self.step)
+        form.addRow(tr('Series number:') if len(rows) == 1 else tr('First number:'), self.start)
+        if len(rows) > 1: form.addRow(tr('Increase by:'), self.step)
         else: self.step.hide()
         layout.addLayout(form)
         self.preview = QTableWidget(len(rows), 3)
@@ -39,12 +40,12 @@ class SeriesNumberDialog(QDialog):
             self.preview.setItem(index, 0, QTableWidgetItem(row['title']))
             self.preview.setItem(index, 1, QTableWidgetItem(format_series_index(planned_series_index(row))))
         layout.addWidget(self.preview)
-        note = QLabel('Updates Calibre metadata and stamped/generated cover numbers. Source chapters stay the same.')
+        note = QLabel(tr('Updates Calibre metadata and stamped/generated cover numbers. Source chapters stay the same.'))
         note.setWordWrap(True); layout.addWidget(note)
         self.error = QLabel(); self.error.setWordWrap(True); layout.addWidget(self.error)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel)
         self.apply = self.buttons.button(QDialogButtonBox.StandardButton.Apply)
-        self.apply.setText('Apply Numbers' if len(rows) > 1 else 'Apply Number')
+        self.apply.setText(tr('Apply Numbers') if len(rows) > 1 else tr('Apply Number'))
         self.apply.clicked.connect(self.accept)
         self.buttons.rejected.connect(self.reject); layout.addWidget(self.buttons)
         self.start.textChanged.connect(self.update_preview); self.step.textChanged.connect(self.update_preview)
@@ -57,7 +58,7 @@ class SeriesNumberDialog(QDialog):
             self.values = renumber_values(len(self.rows), self.start.text(), self.step.text())
             self.error.clear()
         except ValueError as exc:
-            self.values = None; self.error.setText(str(exc))
+            self.values = None; self.error.setText(tr(str(exc)))
         self.apply.setEnabled(self.values is not None)
         for index in range(len(self.rows)):
             self.preview.setItem(index, 2, QTableWidgetItem(

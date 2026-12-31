@@ -1,4 +1,5 @@
 """Dialog-owned bookmarks presentation; reuse exact-provider controller input."""
+from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (QObject, QToolButton, QLabel, QHBoxLayout, QListWidgetItem, QTimer, Qt,
     QWidget, QSize, QSizePolicy, QFontMetricsF, QPainter, QPainterPath, QPen, QColor, QEvent)
 from math import ceil
@@ -89,6 +90,18 @@ class HeroTitleRow(QWidget):
         return False
 
 
+def filter_languages(records, preferred, show_all):
+    def priority(record):
+        languages = record.get('available_languages')
+        if languages is None:
+            return 1
+        return 0 if preferred in languages else 2
+
+    if show_all:
+        return sorted(records, key=priority)
+    return sorted((r for r in records if priority(r) < 2), key=priority)
+
+
 class SavedManga(QObject):
     active = False
     def __init__(self, dialog):
@@ -109,9 +122,9 @@ class SavedManga(QObject):
         self.hero_heart.clicked.connect(self.toggle_selected)
         self.update_selected()
         self.search_button = QToolButton(dialog)
-        self.search_button.setText('Search Results')
+        self.search_button.setText(tr('Search Results'))
         self.saved_button = QToolButton(dialog)
-        self.saved_button.setText('Bookmarks')
+        self.saved_button.setText(tr('Bookmarks'))
         self.saved_button.setAccessibleName('Bookmarks')
         for button in (self.search_button, self.saved_button):
             button.setCheckable(True)
@@ -134,7 +147,7 @@ class SavedManga(QObject):
         self.results_header.setParent(dialog.fidelity.parking)
         self.search_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.search_button.customContextMenuRequested.connect(self.search_display_menu)
-        self.search_button.setToolTip('Search Results · right-click for Grouped or Flat display')
+        self.search_button.setToolTip(tr('Search Results · right-click for Grouped or Flat display'))
         self.search_button.setAccessibleDescription('Show search results. Open the context menu for Grouped or Flat display.')
         host = dialog.discovery_view.parentWidget().layout()
         def containing(layout):
@@ -208,13 +221,20 @@ class SavedManga(QObject):
         d.discovery_mode.setEnabled(not self.showing)
         d.discovery_view.setRootIsDecorated(d.discovery_view.grouped and not self.showing)
         rows = list(self.store.records.values()) if self.showing else self.search_records
+        # Filter before grouping so each visible group has a usable listing.
+        # Preserve unknown availability and never hide the user's bookmarks.
+        if not self.showing and hasattr(d, 'reading_combo'):
+            code = d.reading_combo.currentData()
+            rows = filter_languages(rows, code, d.show_other_languages.isChecked())
         d.discovery_view.set_records(rows)
-        d.search_results_label.setText('Saved Manga' if self.showing else 'Search Results')
+        d.search_results_label.setText('Saved Manga' if self.showing else tr('Search Results'))
         d.show_more_btn.setVisible(not self.showing and any(d._search_has_more.values()))
         message = self.store.warning if self.showing else ''
+        if not self.showing and self.search_records and not rows:
+            message = tr('No matches on this page. Try Show all or load more results.')
         if self.showing and not rows:
             message = message or 'No bookmarked manga. Select a provider listing and use the heart beside its title.'
-        self.message.setText(message)
+        self.message.setText(tr(message))
         self.message.setVisible(bool(message) and d.workflow_mode!='import')
         d._discovery_count()
         self.update_selected()
@@ -281,7 +301,7 @@ class SavedManga(QObject):
         if row.get('source_id') in ('mangadex', 'weebcentral'):
             compatible = str(ref).casefold() == expected.casefold()
         if ref is None or not compatible:
-            self.message.setText('This saved listing is unavailable or its provider identity has changed. Remove it or try again later.')
+            self.message.setText(tr('This saved listing is unavailable or its provider identity has changed. Remove it or try again later.'))
             self.message.show()
             return
         # A persisted bookmark cannot serialize a live resolution object. The

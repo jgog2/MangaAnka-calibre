@@ -1,3 +1,4 @@
+from calibre_plugins.manganana.common.i18n import tr
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2 import error_dialog
 
@@ -131,7 +132,7 @@ class MangaNanaAction(InterfaceAction):
             import traceback
             error_dialog(
                 self.gui,
-                'MangaAnkā error',
+                tr('MangaAnkā error'),
                 str(e),
                 det_msg=traceback.format_exc(),
                 show=True,

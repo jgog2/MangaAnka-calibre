@@ -1,4 +1,5 @@
 """Yield between Calibre commits; all database/Qt work stays on the GUI thread."""
+from calibre_plugins.manganana.common.i18n import tr
 import weakref
 from qt.core import QObject,QTimer,pyqtSignal,QThread
 from calibre_plugins.manganana.books.imports.calibre_destination import DestinationUnavailable, RejectedImporter
@@ -41,7 +42,7 @@ class ImportReconciliation(QObject):
             self.run.step()
             if not d._closing:
                 d.progress.setValue(import_percent(self.run.position,len(self.run.requests)))
-                d.progress_text.setText(f'Importing books… {self.run.position} of {len(self.run.requests)} accounted for.')
+                d.progress_text.setText(tr('Importing books… {} of {} accounted for.').format(self.run.position, len(self.run.requests)))
         finally:self.in_step=False
         if self.run.cancel_requested or d._closing:self.cancel()
         elif self.run.done:self.finish()

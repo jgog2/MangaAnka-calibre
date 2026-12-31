@@ -225,10 +225,11 @@ def is_placeholder_chapter_title(value, chapter_number=''):
 
 def chapter_metadata_label(chapter, zero_pad=False):
     """Render chapter facts only; acquisition provenance belongs to its pill."""
+    from calibre_plugins.manganana.common.i18n import tr
     row = dict(chapter or {})
     if row.get('_unit_kind') == 'volume':
         return str(row.get('title') or ('Volume '+str(row.get('volume'))))
-    label = f'Chapter {chapter_label(row, zero_pad)}'
+    label = tr('Chapter') + ' ' + str(chapter_label(row, zero_pad))
     title = str(row.get('title') or '').strip()
     if title and not is_placeholder_chapter_title(title, row.get('chapter')):
         label += f'  ·  {title}'
@@ -237,7 +238,7 @@ def chapter_metadata_label(chapter, zero_pad=False):
     except (TypeError, ValueError):
         volume = None
     if volume is not None:
-        label += f'  ·  Vol. {volume:g}'
+        label += '  ·  ' + tr('Vol.') + f' {volume:g}'
     return label
 
 

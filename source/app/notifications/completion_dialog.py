@@ -1,4 +1,5 @@
 """Neutral modal results dialog: no QMessageBox platform alert or system beep."""
+from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (QLabel, QPushButton, QScrollArea, QWidget, QVBoxLayout, QGridLayout, Qt,
                      QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView)
 from calibre_plugins.manganana.presentation.non_modal_window import PluginDialog as QDialog
@@ -50,7 +51,7 @@ class CompletionDialog(QDialog):
         rows = ledger['outputs']; self.table.setRowCount(len(rows))
         for row, record in enumerate(rows):
             detail = record.get('reason') or 'Verified in the destination library.'
-            for column, value in enumerate((record.get('title') or '', record['status'].title(), detail)):
+            for column, value in enumerate((record.get('title') or '', tr(record['status'].title()), tr(detail))):
                 item = QTableWidgetItem(value)
                 item.setToolTip(detail + ('\n' + record['generated_file'] if record.get('generated_file') else ''))
                 self.table.setItem(row, column, item)

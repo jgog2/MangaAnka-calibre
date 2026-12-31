@@ -1,4 +1,5 @@
 """Dialog-owned coverage summary and plain-language evidence inspection."""
+from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (QObject, QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
     QDialogButtonBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QSizePolicy, Qt)
@@ -21,10 +22,10 @@ class CoveragePresentation(QObject):
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setWordWrap(True)
         row.addWidget(self.summary, 1)
-        self.details = QPushButton('Coverage details…')
+        self.details = QPushButton(tr('Coverage details…'))
         self.details.setAutoDefault(False)
         self.details.clicked.connect(self.show_details)
-        self.retry = QPushButton('Retry covers')
+        self.retry = QPushButton(tr('Retry covers'))
         self.retry.setAutoDefault(False)
         self.retry.setToolTip('Try the failed visible covers again. Chapter downloads are unchanged.')
         self.retry.clicked.connect(dialog._retry_failed_covers)
@@ -67,20 +68,22 @@ class CoveragePresentation(QObject):
         facts = self.facts
         if state in ('ready', 'empty'):
             self.summary.setText(f'{facts.provider} · {facts.language}' +
-                (' · Includes approved alternate sources' if facts.other_entries else ''))
+                (' · ' + tr('Includes approved alternate sources') if facts.other_entries else ''))
             if state == 'empty':
-                status = 'No downloads were found for this source and language.'
+                status = tr('No downloads were found for this source and language.')
             else:
                 status = ''
                 if facts.ungrouped:
                     noun = 'downloads' if facts.packaged or facts.mixed_units else 'chapters'
-                    status = f'Other {noun} are available separately.'
+                    status = tr(f'Other {noun} are available separately.')
                 if facts.reference_gaps or facts.warnings:
-                    status += ' See Coverage details for items to review.'
+                    status += ' ' + tr('See Coverage details for items to review.')
             self.status.setText(status)
         else:
-            self.summary.setText(facts.summary)
-            self.status.setText(facts.status)
+            summary = {'loading': 'Checking the listing from {} · {}',
+                       'error': 'The listing from {} could not be loaded · {}'}.get(state)
+            self.summary.setText(tr(summary).format(facts.provider, facts.language) if summary else facts.summary)
+            self.status.setText(tr(facts.status))
         self.status.setVisible(bool(self.status.text()))
         self.details.setEnabled(state in ('ready', 'empty'))
         d._refresh_cover_retry()
@@ -93,7 +96,7 @@ class CoveragePresentation(QObject):
         facts = self.facts
         popup = QDialog(self.d)
         popup.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        popup.setWindowTitle('Inventory coverage · ' + facts.provider)
+        popup.setWindowTitle(tr('Inventory coverage') + ' · ' + facts.provider)
         popup.setWindowModality(Qt.WindowModality.WindowModal)
         popup.resize(700, 610)
         layout = QVBoxLayout(popup)
@@ -104,8 +107,11 @@ class CoveragePresentation(QObject):
         table.verticalHeader().hide()
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         for index, (volume, count) in enumerate(facts.groups):
-            table.setItem(index, 0, QTableWidgetItem('Volume ' + volume))
-            text = f'{count:,} source entries' if facts.mixed_units else entry_text(count, facts.packaged)
+            table.setItem(index, 0, QTableWidgetItem(tr('Volume') + ' ' + volume))
+            unit = 'source entries' if facts.mixed_units else ('volume file' if facts.packaged else 'chapter entry')
+            if not facts.mixed_units and count != 1:
+                unit = 'volume files' if facts.packaged else 'chapter entries'
+            text = f'{count:,} {tr(unit)}'
             table.setItem(index, 1, QTableWidgetItem(text))
         table.setMinimumHeight(160)
         layout.addWidget(table, 1)

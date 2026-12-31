@@ -9,6 +9,9 @@ from calibre_plugins.manganana.providers.provider_branding import provider_brand
 from calibre_plugins.manganana.presentation.mangaanka_presentation import UI_ACCENT
 
 
+from calibre_plugins.manganana.common.i18n import tr
+
+
 class Node:
     def __init__(self,record=None,group=None,parent=None,row=0):
         self.record=record;self.group=group;self.parent=parent;self.row=row;self.children=[]
@@ -118,7 +121,7 @@ class DiscoveryDelegate(QStyledItemDelegate):
         font=option.font;font.setPixelSize(13);font.setBold(bool(node.group));painter.setFont(font);metrics=QFontMetrics(font)
         chip=None
         if node.group:
-            label=str(len(node.children))+' source'+('s' if len(node.children)!=1 else '')
+            label=str(len(node.children))+' '+tr('sources' if len(node.children)!=1 else 'source')
             width=metrics.horizontalAdvance(label)+14
         else:
             brand=provider_brand(row.get('source_id'));label=row.get('source_name') or brand.display_name
@@ -146,9 +149,18 @@ class DiscoveryDelegate(QStyledItemDelegate):
             painter.drawRoundedRect(pill,5,5);painter.setPen(QColor('#ffffff' if edition=='COLOR' else '#d5dfdc'))
             painter.drawText(pill.adjusted(6,0,-6,0),Qt.AlignmentFlag.AlignVCenter,sub.elidedText(edition,Qt.TextElideMode.ElideRight,max(0,pill.width()-12)))
             detail_rect.setLeft(pill.right()+7)
+        records = node.group.records if node.group else [row]
+        languages = sorted({code for r in records for code in r.get('available_languages') or ()})
+        preferred = self.view.dialog.reading_combo.currentData()
+        languages.sort(key=lambda code: code != preferred)
+        details = [code.upper() for code in languages[:4]]
+        if len(languages) > 4:
+            details.append('+' + str(len(languages) - 4))
         if count is not None:
+            details.append(str(count) + ' ' + tr('chapters'))
+        if details:
             painter.setPen(QColor('#aebdbb'))
-            painter.drawText(detail_rect,Qt.AlignmentFlag.AlignVCenter,sub.elidedText(f'{count} chapters',Qt.TextElideMode.ElideRight,max(0,detail_rect.width())))
+            painter.drawText(detail_rect,Qt.AlignmentFlag.AlignVCenter,sub.elidedText(' · '.join(details),Qt.TextElideMode.ElideRight,max(0,detail_rect.width())))
         if option.state & QStyle.StateFlag.State_HasFocus:
             painter.setPen(QPen(QColor(UI_ACCENT),1));painter.setBrush(Qt.BrushStyle.NoBrush);painter.drawRoundedRect(rect.adjusted(1,1,-2,-2),5,5)
         painter.restore()

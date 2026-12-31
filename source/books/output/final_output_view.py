@@ -3,6 +3,7 @@
 All requested outputs remain in the table model and preview_data. Child
 widgets and thumbnail previews are presentation resources, not output state.
 """
+from calibre_plugins.manganana.common.i18n import tr
 from contextlib import contextmanager
 from time import perf_counter
 from weakref import ref
@@ -204,7 +205,7 @@ class FinalOutputViewMixin:
         finally:
             table.blockSignals(signals);table.setUpdatesEnabled(updates)
         if state['index']<len(rows):
-            self.progress_text.setText(f'Preparing Final Outputs: {state["index"]} / {len(rows)}')
+            self.progress_text.setText(tr('Preparing Final Outputs: {} / {}').format(state['index'], len(rows)))
             # Yield to native paint/input timers between bounded work slices;
             # continuously requeued zero timers can starve them on Windows.
             self._review_population_timer.start(1)

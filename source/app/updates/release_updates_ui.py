@@ -1,4 +1,5 @@
 """Dialog-owned asynchronous release checks and explicit, recoverable installation."""
+from calibre_plugins.manganana.common.i18n import tr
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -87,7 +88,7 @@ class ReleaseUpdates(QObject):
         prefs['update_last_attempt'] = now
         self.manual = manual
         self.d.check_updates_btn.setEnabled(False)
-        self.d.check_updates_btn.setText('Checking…')
+        self.d.check_updates_btn.setText(tr('Checking…'))
         self.start(ReleaseWorker(), self.checked)
 
     def start(self, worker, callback):
@@ -105,7 +106,7 @@ class ReleaseUpdates(QObject):
             return
         self.worker = None
         self.d.check_updates_btn.setEnabled(True)
-        self.d.check_updates_btn.setText('Check for updates')
+        self.d.check_updates_btn.setText(tr('Check for updates'))
         self.refresh_indication()
 
     def refresh_indication(self, message=None):
@@ -113,11 +114,11 @@ class ReleaseUpdates(QObject):
             return
         available=self.release is not None
         self.d.settings_button.setProperty('updateAvailable',available)
-        self.d.settings_button.setToolTip('MangaAnkā '+self.release['version']+' is available' if available else 'Settings')
+        self.d.settings_button.setToolTip('MangaAnkā '+self.release['version']+' is available' if available else tr('Settings'))
         self.d.settings_button.style().unpolish(self.d.settings_button)
         self.d.settings_button.style().polish(self.d.settings_button)
         if message is not None:self.status=message
-        self.d.update_status.setText(self.status)
+        self.d.update_status.setText(tr(self.status))
         self.d.release_notes_btn.setVisible(available)
 
     def open_release_page(self):
@@ -129,11 +130,11 @@ class ReleaseUpdates(QObject):
             return
         prefs['update_last_success'] = time.time()
         self.release = release
-        self.status='MangaAnkā '+release['version']+' is available' if release else 'No newer official stable release found'
+        self.status=tr('MangaAnkā {} is available').format(release['version']) if release else 'No newer official stable release found'
         self.refresh_indication()
         if release is None:
             if self.manual:
-                QMessageBox.information(self.d, 'MangaAnkā updates', 'No newer official stable release was found.')
+                QMessageBox.information(self.d, tr('MangaAnkā updates'), tr('No newer official stable release was found.'))
             return
         if not self.manual and (not prefs.get('update_auto_check',True) or prefs.get('update_ignored_version') == release['version'] or
                 time.time() < float(prefs.get('update_later_until', 0))):
@@ -150,23 +151,23 @@ class ReleaseUpdates(QObject):
         session=getattr(self.d,'nonmodal_session',None)
         if session is not None and session.defer_notice(self.offer,'Update available'): return
         box = QMessageBox(self.d)
-        box.setWindowTitle('MangaAnkā update available')
+        box.setWindowTitle(tr('MangaAnkā update available'))
         box.setTextFormat(__import__('qt.core', fromlist=['Qt']).Qt.TextFormat.PlainText)
-        box.setText('MangaAnkā ' + self.release['version'] + ' is available.\nInstalled: ' + SEMANTIC_VERSION)
-        install = box.addButton('Install', QMessageBox.ButtonRole.AcceptRole)
-        later = box.addButton('Later', QMessageBox.ButtonRole.RejectRole)
-        ignore = box.addButton('Don’t remind me', QMessageBox.ButtonRole.ActionRole)
+        box.setText(tr('MangaAnkā {} is available').format(self.release['version']) + '\n' + tr('Installed') + ': ' + SEMANTIC_VERSION)
+        install = box.addButton(tr('Install'), QMessageBox.ButtonRole.AcceptRole)
+        later = box.addButton(tr('Later'), QMessageBox.ButtonRole.RejectRole)
+        ignore = box.addButton(tr('Don’t remind me'), QMessageBox.ButtonRole.ActionRole)
         box.setDefaultButton(later)
         busy = self.d._download_in_progress or self.d.workflow_state.stage != 'choose_manga'
         install.setEnabled(not busy)
         if busy:
-            box.setInformativeText('Finish the current workflow before installing. Settings can check again at any time.')
+            box.setInformativeText(tr('Finish the current workflow before installing. Settings can check again at any time.'))
         box.exec()
         if box.clickedButton() is ignore:
             prefs['update_ignored_version'] = self.release['version']
         elif box.clickedButton() is install and self.active:
             self.d.check_updates_btn.setEnabled(False)
-            self.d.check_updates_btn.setText('Downloading update…')
+            self.d.check_updates_btn.setText(tr('Downloading update…'))
             self.start(ReleaseWorker(dict(self.release)), self.downloaded)
         else:
             prefs['update_later_until'] = time.time() + 86400
@@ -183,7 +184,7 @@ class ReleaseUpdates(QObject):
         except Exception as error:
             self.failed('Installation failed: ' + str(error)[:300])
             return
-        QMessageBox.information(self.d, 'MangaAnkā update installed', 'Update installed. Restart calibre to finish.')
+        QMessageBox.information(self.d, tr('MangaAnkā update installed'), tr('Update installed. Restart calibre to finish.'))
 
     def failed(self, message):
         if not self.active:
@@ -191,7 +192,7 @@ class ReleaseUpdates(QObject):
         self.d.add_log('Official release update: ' + message)
         self.refresh_indication('Could not check for updates. Try again later.')
         if self.manual or self.release is not None:
-            QMessageBox.warning(self.d, 'MangaAnkā updates', message)
+            QMessageBox.warning(self.d, tr('MangaAnkā updates'), message)
 
     def detach(self, *_):
         self.active = False

@@ -139,5 +139,9 @@ class PresentationScope(QObject):
             while ancestor is not None and ancestor is not self.dialog:ancestor=ancestor.parentWidget()
             if ancestor is self.dialog and not watched.property('mangaankaPresentation'):
                 apply_presentation(watched)
+                # Only plugin-owned child windows, after their controls have
+                # been assembled. Never change calibre's application translator.
+                from calibre_plugins.manganana.common.i18n import localize_controls
+                localize_controls(watched)
                 self._pending.add(watched);self._fit_timer.start(0)
         return False

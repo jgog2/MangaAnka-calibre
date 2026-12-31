@@ -3,6 +3,7 @@
 The existing fidelity layer owns all state, controller bindings and interactions.
 This layer supplies geometry and presentation only; no shader or data authority.
 """
+from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (Qt, QWidget, QLabel, QVBoxLayout, QHBoxLayout,
     QSize, QSizePolicy, QFontMetrics, QStyle, QStyleOptionButton, QObject, QEvent)
 from calibre_plugins.manganana.presentation.choose_manga_design import (
@@ -89,7 +90,7 @@ QLabel#genreChip {background:rgba(45,52,61,190);border:1px solid #58616d;border-
         self.search_pane.layout().setContentsMargins(10,14,10,0)
         self.d.search_results_label.setStyleSheet('font-size:14px;font-weight:600;')
         self.results_count.setStyleSheet('font-size:12px;color:#bbc4d1;')
-        self.d.search_box.setPlaceholderText('Search manga')
+        self.d.search_box.setPlaceholderText(tr('Search manga'))
 
     def _hero(self):
         super()._hero()
@@ -106,7 +107,7 @@ QLabel#genreChip {background:rgba(45,52,61,190);border:1px solid #58616d;border-
         d._hero_row.addWidget(self.hero_body,1)
         d._hero_row.setAlignment(d.selected_cover,Qt.AlignmentFlag.AlignTop)
         root.addWidget(d.selected_title);root.addWidget(d.native_title);root.addWidget(d.selected_rating)
-        self.empty_instruction=QLabel('Search your enabled manga sources, or use Import for local CBZ and PDF books.')
+        self.empty_instruction=QLabel(tr('Search your enabled manga sources, or use Import for local CBZ and PDF books.'))
         self.empty_instruction.setWordWrap(True);root.addWidget(self.empty_instruction)
         self.hero_lower=QWidget();columns=QHBoxLayout(self.hero_lower)
         columns.setContentsMargins(0,0,0,0);columns.setSpacing(18)
@@ -128,10 +129,10 @@ QLabel#genreChip {background:rgba(45,52,61,190);border:1px solid #58616d;border-
         d.hero_stats.layout().setSpacing(0)
         for label in d.stat_labels:label.setStyleSheet('background:transparent;border:0;padding:10px;font-size:13px;')
         self.details_button.setObjectName('heroDetails')
-        self.details_button.setText('Full synopsis and details…   ›')
+        self.details_button.setText(tr('Full synopsis and details…   ›'))
         self.genre_host=QWidget();self.genre_row=QHBoxLayout(self.genre_host)
         self.genre_row.setContentsMargins(0,0,0,0);self.genre_row.setSpacing(6)
-        self.genre_heading=QLabel('Genres');self.genre_heading.setStyleSheet('font-size:12px;color:#aeb8c7;')
+        self.genre_heading=QLabel(tr('Genres'));self.genre_heading.setStyleSheet('font-size:12px;color:#aeb8c7;')
         self.facts.layout().addWidget(self.genre_heading,0,3)
         self.facts.layout().addWidget(self.genre_host,1,3)
         self.facts.layout().setContentsMargins(0,2,0,0)
@@ -147,13 +148,13 @@ QLabel#genreChip {background:rgba(45,52,61,190);border:1px solid #58616d;border-
     def _footer(self):
         super()._footer()
         self.d.footer.stack.setContentsMargins(12,8,12,8)
-        self.d.log_toggle_btn.setText('Activity Log  ›')
+        self.d.log_toggle_btn.setText(tr('Activity Log  ›'))
 
     def results(self):
         super().results()
         from calibre_plugins.manganana.app.main import ProviderBadgeWidget
         d=self.d
-        d.search_results_label.setText('Search Results')
+        d.search_results_label.setText(tr('Search Results'))
         for i in range(d.search_results.count()):
             item=d.search_results.item(i);row=d.search_results.itemWidget(item)
             if row is None:continue
@@ -201,7 +202,7 @@ QLabel#genreChip {background:rgba(45,52,61,190);border:1px solid #58616d;border-
 
     def empty_state(self, md):
         d=self.d;selected=bool(md)
-        title=str(md.get('title') or 'Untitled') if selected else 'Search'
+        title=str(md.get('title') or 'Untitled') if selected else tr('Search')
         d.selected_title.setWordWrap(False)
         self.title_field.set_text(title)
         self.empty_instruction.hide()
@@ -331,7 +332,7 @@ QLabel#genreChip {background:rgba(45,52,61,190);border:1px solid #58616d;border-
         for key,label in d.stage_labels.items():
             full={'choose_manga':'1  Choose Manga','book_customization':'2  Book Customization','finalization':'3  Finalization'}
             short={'choose_manga':'1 Choose Manga','book_customization':'2 Customize','finalization':'3 Finalize'}
-            text=(short if d.width()<1100 else full)[key]
+            text=tr((short if d.width()<1100 else full)[key])
             if label.text()!=text:label.setText(text)
         d.header._reflow()
         from calibre_plugins.manganana.app.main import ProviderBadgeWidget

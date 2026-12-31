@@ -1,5 +1,6 @@
 """Local-book UI/state extension; source discovery and processing controls stay independent."""
 from pathlib import Path
+from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (
     QWidget,
     QVBoxLayout,
@@ -42,13 +43,13 @@ class ImportWorkflowMixin:
         self.import_panel.setStyleSheet('QWidget#importPanel {background:transparent;border:0;}')
         layout = QVBoxLayout(self.import_panel)
         layout.addWidget(self.heading('Import'))
-        note = QLabel('Browse local CBZ or PDF files. Each selected file becomes its own book.\nPDF pages are imported at 300 DPI.'); note.setWordWrap(True)
+        note = QLabel(tr('Browse local CBZ, PDF or image-based EPUB files. Each selected file becomes its own book.\nPDF pages are imported at 300 DPI.')); note.setWordWrap(True)
         layout.addWidget(note)
         actions = QHBoxLayout()
-        self.import_browse_btn = QPushButton('Browse CBZ / PDF…')
+        self.import_browse_btn = QPushButton(tr('Browse CBZ / PDF / EPUB…'))
         self.import_browse_btn.clicked.connect(self._browse_imports)
-        self.import_select_btn = QPushButton('Select All'); self.import_clear_btn = QPushButton('Clear')
-        self.import_remove_btn = QPushButton('Remove Selected')
+        self.import_select_btn = QPushButton(tr('Select All')); self.import_clear_btn = QPushButton(tr('Clear'))
+        self.import_remove_btn = QPushButton(tr('Remove Selected'))
         for button in (self.import_browse_btn, self.import_select_btn, self.import_clear_btn, self.import_remove_btn):
             button.setObjectName('secondaryAction'); button.setAutoDefault(False); actions.addWidget(button)
         self.import_select_btn.clicked.connect(lambda: self._select_imports(True))
@@ -70,7 +71,7 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
         self.import_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.import_table.setColumnWidth(0, 40); self.import_table.setColumnWidth(2, 65); self.import_table.setColumnWidth(3, 65)
         self.import_table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.import_status = QLabel('No imported books.'); self.import_status.setWordWrap(True)
+        self.import_status = QLabel(tr('No imported books.')); self.import_status.setWordWrap(True)
         layout.addWidget(self.import_status)
         layout.addWidget(self.import_table, 1)
         self._discovery_search_layout.addWidget(self.import_panel, 1)
@@ -92,7 +93,7 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
         self._import_overrides.clear(); self._import_edited_fields.clear()
         if hasattr(self, 'import_table'): self.import_table.setRowCount(0)
         if hasattr(self, 'import_browse_btn'): self.import_browse_btn.setEnabled(True)
-        if hasattr(self, 'import_status'): self.import_status.setText('No imported books.')
+        if hasattr(self, 'import_status'): self.import_status.setText(tr('No imported books.'))
 
     def _sync_import_mode(self):
         local = self.workflow_mode == 'import'
@@ -106,11 +107,12 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
             layout.setAlignment(alignment)
         self._sync_discovery_top_heights()
         if not local: self.show_more_btn.setVisible(any(self._search_has_more.values()))
-        for widget in (self.search_box, self.search_btn, self.url, self.load_btn, self.language):
+        for widget in (self.search_box, self.search_btn, self.url, self.load_btn):
             widget.setEnabled(not local and self.workflow_mode is not None)
+        self.language.setEnabled(bool(not local and self.loaded_metadata and self.loaded_metadata.get('available_languages')))
         self.title.setEnabled(not self._download_in_progress)
-        self.download_btn.setText('Process && Add to Calibre' if local else 'Download && Add to Calibre')
-        self.mode_helper.setText('Browse local CBZ or PDF files to begin.' if local else 'Choose Volumes, Chapters, or Import to begin.')
+        self.download_btn.setText(tr('Process && Add to Calibre' if local else 'Download && Add to Calibre'))
+        self.mode_helper.setText('Browse local CBZ, PDF or EPUB files to begin.' if local else 'Choose Volumes, Chapters, or Import to begin.')
         self._sync_cover_mode_controls()
         self._update_output_format_text()
         self._update_workflow_actions()
@@ -118,17 +120,17 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
     def _sync_import_cover_controls(self):
         local = self.workflow_mode == 'import'
         chapter = self.workflow_mode == 'chapter'
-        self.covers.setText('Use imported cover page in Calibre metadata' if local else
-                            ('Use series cover in Calibre metadata' if chapter else 'Use source volume cover in Calibre metadata'))
-        self.pad.setText('Zero-pad cover numbers (Recommended)' if local else
-                         ('Zero-pad chapter numbers (Recommended)' if chapter else 'Zero-pad volume numbers (Recommended)'))
+        self.covers.setText(tr('Use imported cover page in Calibre metadata' if local else
+                            ('Use series cover in Calibre metadata' if chapter else 'Use source volume cover in Calibre metadata')))
+        self.pad.setText(tr('Zero-pad cover numbers (Recommended)' if local else
+                         ('Zero-pad chapter numbers (Recommended)' if chapter else 'Zero-pad volume numbers (Recommended)')))
         applicable = not local or (self.cover_mode.currentData() != 'keep' and
                                    any(series_index(book) is not None for book in self._selected_import_books()))
         self.pad.setVisible(applicable)
         self.pad.setEnabled(applicable and not self._download_in_progress)
 
     def _browse_imports(self):
-        paths, _filter = QFileDialog.getOpenFileNames(self, 'Import', '', 'Books (*.cbz *.pdf)', native=True)
+        paths, _filter = QFileDialog.getOpenFileNames(self, 'Import', '', 'Books (*.cbz *.pdf *.epub)', native=True)
         if paths: self._inspect_import_paths(paths)
 
     def _inspect_import_paths(self, paths):
@@ -151,7 +153,7 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
                     identities.add(tuple(book['identity']))
             self._refresh_import_table(); self._import_selection_changed()
             count = len(self._import_books)
-            self.import_status.setText('\n'.join(data['errors']) or f'{count} imported ' + ('book.' if count == 1 else 'books.'))
+            self.import_status.setText('\n'.join(data['errors']) or tr('Imported books') + f': {count}')
             for error in data['errors']: self.add_log('Import failed: ' + error)
         def finished():
             if self._import_inspection is worker:
@@ -206,7 +208,7 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
         self._refresh_import_table(); self._import_selection_changed()
         if self._import_inspection is None:
             count = len(self._import_books)
-            self.import_status.setText(f'{count} imported ' + ('book.' if count == 1 else 'books.') if count else 'No imported books.')
+            self.import_status.setText(tr('Imported books') + f': {count}' if count else tr('No imported books.'))
 
     def _import_selection_changed(self):
         books = self._selected_import_books()
@@ -244,7 +246,7 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
         elif stage == 'finalization' and self._metadata_pending: message = 'Apply pending metadata edits before processing.'
         elif stage == 'finalization' and not current: message = 'Refresh Final Outputs to continue.'
         else: message = ''
-        self.workflow_hint.setText(message)
+        self.workflow_hint.setText(tr(message))
 
     def _prepare_import_finalization(self):
         if not self._selected_import_books(): return
@@ -267,7 +269,7 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
         fields = {'title': self.title, 'series': self.series, 'author': self.author}
         edited = set(self._import_edited_fields)
         if 'title' in edited and not self.title.text().strip():
-            self.metadata_pending_label.setText('Title is required.'); return
+            self.metadata_pending_label.setText(tr('Title is required.')); return
         for row in self.preview_data['rows']:
             if row.get('selected'):
                 for key in edited: self._set_output_override(row,key,fields[key].text().strip(),refresh=False)
@@ -278,14 +280,14 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
     def _start_import_output(self):
         if self._closing: return
         if self._metadata_pending or not self.preview_data or self.preview_signature != self.current_signature():
-            self.workflow_hint.setText('Apply metadata and refresh Final Outputs before processing.'); return
+            self.workflow_hint.setText(tr('Apply metadata and refresh Final Outputs before processing.')); return
         rows = [r for r in self.preview_data['rows'] if r.get('selected')]
         if not rows: return
         self.maybe_offer_virtual_library()
         self._check_download_disk_space()
         self._active_replace_existing = False
         self._set_download_ui_locked(True); self._set_work_progress_visible(True)
-        self.progress.setDeterminateValue(0); self.progress_text.setText('Starting local batch...')
+        self.progress.setDeterminateValue(0); self.progress_text.setText(tr('Starting local batch...'))
         self._toggle_activity_log(True)
         worker = LocalBookWorker(rows, self.current_processing_settings(), self.page_layout.currentData(),
                                  self.reading_direction.currentData(), self.output_format.currentData(),
@@ -302,14 +304,18 @@ QTableWidget#importBooksTable QHeaderView::section {border:0;border-bottom:1px s
     def _update_output_format_text(self):
         if not hasattr(self, 'output_format'): return
         fmt = self.output_format.currentData().upper()
-        self.volume_output_note.setText(f'Selected volumes will be created as individual {fmt} files.')
-        self.chapter_output_combo.setItemText(0, f'Build {fmt}s from Volume Data')
-        self.chapter_output_combo.setItemText(2, f'Save Each Chapter as Its Own {fmt}')
+        self.volume_output_note.setText(tr('Selected volumes will be created as individual {fmt} files.').format(fmt=fmt))
+        self.chapter_output_combo.setItemText(0, tr('Build {fmt}s from Volume Data').format(fmt=fmt))
+        self.chapter_output_combo.setItemText(2, tr('Save Each Chapter as Its Own {fmt}').format(fmt=fmt))
 
     def _output_format_changed(self):
         from calibre_plugins.manganana.app.settings.config import prefs
         prefs['output_format'] = self.output_format.currentData()
         self._update_output_format_text()
+        direction_enabled = (self.page_layout.currentData() == 'paired_landscape' or
+                             self.output_format.currentData() == 'epub') and not self._download_in_progress
+        self.reading_direction.setEnabled(direction_enabled)
+        self.reading_direction_label.setEnabled(direction_enabled)
         # Container-only edits reuse the valid page plan; no acquisition/render.
         if self.preview_data and self._preview_build_signature is None:
             was_current = not self.workflow_state.finalization_stale

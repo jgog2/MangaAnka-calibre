@@ -1,4 +1,5 @@
 """Shared MangaAnkā shell widgets. Navigation remains owned by the dialog."""
+from calibre_plugins.manganana.common.i18n import tr
 from calibre_plugins.manganana.common.plugin_paths import plugin_root
 from pathlib import Path
 
@@ -160,7 +161,7 @@ class MangaAnkaHeader(QFrame):
         self.name_label.setTextFormat(Qt.TextFormat.RichText)
         self.name_label.setAccessibleName('MangaAnkā')
         self.name_label.setObjectName('ankaName')
-        self.subtitle = QLabel('From jgog'); self.subtitle.setObjectName('ankaSubtitle')
+        self.subtitle = QLabel(tr('From jgog')); self.subtitle.setObjectName('ankaSubtitle')
         text.addWidget(self.name_label); text.addWidget(self.subtitle)
         brand_row.addLayout(text)
         self.stepper = WorkflowStepper()

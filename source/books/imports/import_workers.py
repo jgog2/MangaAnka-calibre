@@ -1,4 +1,5 @@
 """Qt worker adapters for local acquisition; page processing remains in the shared renderer."""
+from calibre_plugins.manganana.common.i18n import tr
 from io import BytesIO
 from pathlib import Path
 import shutil
@@ -26,6 +27,13 @@ class LocalWorker(QThread):
     cancelled_ok = pyqtSignal()
     log = pyqtSignal(str)
     progress = pyqtSignal(int, str)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Import reconciliation can outlive the native QThread wrapper. Keep
+        # cancellation Python-owned from construction, including the no-cancel
+        # path, so querying it never falls through to a deleted Qt object.
+        self.cancelled = False
 
     def cancel(self):
         self.cancelled = True
@@ -55,7 +63,7 @@ class ImportInspectionWorker(LocalWorker):
         for index, path in enumerate(self.paths, 1):
             self.check()
             self.progress.emit(int((index-1)*100/max(1,len(self.paths))),
-                               f'Inspecting file {index} of {len(self.paths)}: {Path(path).name}…')
+                               tr('Inspecting file {} of {}: {}…').format(index, len(self.paths), Path(path).name))
             try:
                 books.append(inspect_book(path, self.check))
             except InterruptedError:
@@ -160,7 +168,7 @@ class LocalBookWorker(LocalWorker):
             for ordinal, row in enumerate(self.rows, 1):
                 row = dict(row, **effective_output_metadata(row, output_format=self.output_format, cover_mode=self.cover_mode))
                 self.check(); book = row['book']
-                self.progress.emit(batch.value,f'Output {ordinal}/{len(self.rows)} · Preparing local pages...')
+                self.progress.emit(batch.value,tr('Output {}/{} · Preparing local pages...').format(ordinal, len(self.rows)))
                 self.log.emit(f'Importing {row["title"]} ({ordinal}/{len(self.rows)})…')
                 # Ordinal directory avoids collisions without changing displayed titles.
                 directory = Path(work) / str(ordinal); directory.mkdir()
@@ -168,7 +176,8 @@ class LocalBookWorker(LocalWorker):
                 with staged_pages(book, self.check) as records:
                     original = None
                     if self.cover_mode != 'generate' and (self.include_cover or self.cover_mode == 'stamp'):
-                        original = Path(records[book['cover_index']]['local_path']).read_bytes()
+                        original = (cover_bytes(book, self.check) if book.get('cover_member') is not None else
+                                    Path(records[book['cover_index']]['local_path']).read_bytes())
                     blob = render_local_cover(book, row, self.cover_mode, self.include_cover,
                                               self.zero_pad, self.check, original)
                     cover_path = None
@@ -181,11 +190,12 @@ class LocalBookWorker(LocalWorker):
                     iterator = ordered_render(jobs, lambda job, check: render_output_page(job, self.processing, check, framing=self.framing, gutter_px=self.gutter_px),
                                               final_workers(self.processing), self.check,
                                               lambda n: self.progress.emit(batch.update(ordinal-1,'render',n,len(jobs)),
-                                                                          f'Output {ordinal}/{len(self.rows)} · Processing {n}/{len(jobs)} pages...'),
+                                                                          tr('Output {}/{} · Processing {}/{} pages...').format(ordinal, len(self.rows), n, len(jobs))),
                                               fallback_active=lambda: native_dithering.backend_status() != 'native')
                     write_book(output, self.output_format, iterator, row['title'], xml, self.check,
                         finalizing=lambda:self.progress.emit(batch.update(ordinal-1,'write'),
-                            f'Output {ordinal}/{len(self.rows)} · Writing {self.output_format.upper()} and validating...'))
+                            tr('Output {}/{} · Writing {} and validating...').format(ordinal, len(self.rows), self.output_format.upper())),
+                        reading_direction=self.direction, cover_path=cover_path)
                     if self.output_format == 'cbz':
                         _validate_cbz_output(output, self.layout, self.processing)
                     self.check()
@@ -193,7 +203,7 @@ class LocalBookWorker(LocalWorker):
                 outputs.append(dict(effective_output_metadata(row), path=str(output), title=row['title'], series=row['series'],
                                     author=row['author'], language=row.get('language', ''), volume=row.get('volume'),
                                     format=self.output_format, kind='import', import_id=row['import_id'], cover_path=cover_path))
-                self.progress.emit(batch.update(ordinal-1,'settled'),f'Output {ordinal}/{len(self.rows)} prepared; Calibre import follows...')
+                self.progress.emit(batch.update(ordinal-1,'settled'),tr('Output {}/{} prepared; Calibre import follows...').format(ordinal, len(self.rows)))
             self.check()
             self.finished_ok.emit(dict(files=outputs, workdir=work, pages=source_pages, planned_pages=source_pages,
                                        elapsed=time.monotonic()-started, bytes=sum(r['book']['bytes'] for r in self.rows),

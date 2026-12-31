@@ -50,7 +50,8 @@ def format_page_count(pages):
 
 def review_manifest_progress(source_name, current, total):
     """Format determinate Review progress for lightweight manifest checks."""
-    return f'{source_name}: checking chapter manifests {int(current)}/{int(total)}'
+    from calibre_plugins.manganana.common.i18n import tr
+    return tr('{}: checking chapter manifests {}/{}').format(source_name, int(current), int(total))
 
 
 @dataclass

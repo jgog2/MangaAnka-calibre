@@ -149,6 +149,9 @@ def inspect_book(path, check=None):
                                 pass
         except zipfile.BadZipFile as exc:
             raise ValueError('Unreadable or corrupt CBZ archive.') from exc
+    elif fmt == 'epub':
+        from calibre_plugins.manganana.books.imports.epub_import import inspect_epub
+        book.update(inspect_epub(path, check))
     elif fmt == 'pdf':
         values, book['pages'] = inspect_pdf(path, check)
         title = values.get('Title', '').strip()
@@ -156,7 +159,7 @@ def inspect_book(path, check=None):
             book['title'] = title
         book['author'] = values.get('Author', '')
     else:
-        raise ValueError('Choose a CBZ or PDF file.')
+        raise ValueError('Choose a CBZ, PDF or image-based EPUB file.')
     check_cancelled(check)
     if file_identity(path) != identity:
         raise ValueError('The input file changed during inspection. Browse it again.')
@@ -179,7 +182,7 @@ def staged_pages(book, check=None, page_limit=None, indices=None, preview_budget
         if not chosen or any(i < 0 or i >= count for i in chosen):
             raise ValueError('Invalid import page range.')
         paths = []
-        if book['format'] == 'cbz':
+        if book['format'] in ('cbz', 'epub'):
             with zipfile.ZipFile(book['path']) as archive:
                 by_offset = {i.header_offset: i for i in archive.infolist()}
                 for index in chosen:
@@ -210,6 +213,8 @@ def staged_pages(book, check=None, page_limit=None, indices=None, preview_budget
             check_cancelled(check)
             try:
                 with Image.open(path) as source:
+                    if book['format'] == 'epub' and getattr(source, 'n_frames', 1) != 1:
+                        raise ValueError('Animated EPUB images cannot be imported as static manga pages.')
                     orientation = source.getexif().get(274, 1)
                     size = source.size
                     if page_limit is not None:
@@ -270,6 +275,10 @@ def preview_records(book, check=None, limit=14, log=None):
 
 
 def cover_bytes(book, check=None):
+    if book.get('cover_member') is not None:
+        # EPUB metadata covers can be outside the reading spine. Do not insert
+        # them into the page sequence merely to expose cover artwork.
+        book = dict(book, members=(book['cover_member'],), pages=1, cover_index=0)
     with staged_pages(book, check, indices=[book['cover_index']]) as records:
         return Path(records[0]['local_path']).read_bytes()
 

@@ -6,6 +6,8 @@ prefs.defaults['include_volume_covers'] = True
 prefs.defaults['cover_mode'] = 'keep'
 prefs.defaults['zero_pad'] = True
 prefs.defaults['language'] = 'en'
+prefs.defaults['reading_language'] = ''
+prefs.defaults['show_other_languages'] = False
 
 prefs.defaults['show_completion_summary'] = True
 prefs.defaults['completion_sounds'] = True

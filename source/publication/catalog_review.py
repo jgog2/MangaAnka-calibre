@@ -1,4 +1,5 @@
 """Opt-in local catalog choice in the existing Finalization/Review stage."""
+from calibre_plugins.manganana.common.i18n import tr
 from copy import deepcopy
 import json
 import os
@@ -56,7 +57,7 @@ class CatalogReview(QWidget):
             self._key = key; self._generation += 1; generation = self._generation
             self._selected = False; self._decision = {}
             self.choice.blockSignals(True); self.choice.clear(); self.choice.addItem('Current live mapping', 'live'); self.choice.blockSignals(False)
-            self.detail.setText('Checking optional local catalog; current live mapping remains selected.')
+            self.detail.setText(tr('Checking optional local catalog; current live mapping remains selected.'))
             worker = CatalogLoadWorker(self.path, context, live_groups, self)
             self._workers.append(worker)
             worker.ready.connect(lambda value, token=generation: self._loaded(value, token))

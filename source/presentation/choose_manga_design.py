@@ -3,6 +3,7 @@
 No acquisition, publication or navigation authority lives in this module.
 """
 from types import MethodType
+from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (Qt, QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
     QGridLayout, QSplitter, QStackedLayout, QSizePolicy, QFont,
     QFontDatabase, QFontInfo, QFrame, QEvent, QObject, QSize, QTimer, QColor, QIcon, QMenu,
@@ -406,7 +407,7 @@ class FidelityLayout:
         d.header.icon_label.setPixmap(d.header.app_icon.pixmap(38,38))
         d.header.name_label.setStyleSheet('font-family:Geist;font-size:25px;font-weight:700;')
         d.header.version.hide()
-        d.settings_button = QPushButton('⚙  Settings')
+        d.settings_button = QPushButton(tr('⚙  Settings'))
         d.settings_button.setAutoDefault(False)
         d.settings_button.clicked.connect(self.settings)
         d.header.grid.addWidget(d.settings_button,0,2,Qt.AlignmentFlag.AlignRight)
@@ -465,19 +466,19 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
  border:0; border-radius:0; background:transparent;}
 ''')
         self.settings_window = QDialog(d)
-        self.settings_window.setWindowTitle('MangaAnkā · Settings and diagnostics')
+        self.settings_window.setWindowTitle(tr('MangaAnkā · Settings and diagnostics'))
         self.settings_window.setFont(self.font)
         outer=QVBoxLayout(self.settings_window);outer.setContentsMargins(16,16,16,16)
         scroll=QScrollArea();scroll.setWidgetResizable(True)
         body=QWidget();settings=QVBoxLayout(body);settings.setContentsMargins(4,4,14,4)
         scroll.setWidget(body);outer.addWidget(scroll,1)
         d.discovery_options.setParent(self.settings_window)
-        settings.addWidget(QLabel('Discovery · acquisition language and direct links'))
+        settings.addWidget(QLabel(tr('Discovery · acquisition language and direct links')))
         settings.addWidget(d.discovery_options)
         d.discovery_options.show()
         d.options_button.hide()
         d.source_status_host.setParent(self.settings_window)
-        settings.addWidget(QLabel('Provider status and retry'))
+        settings.addWidget(QLabel(tr('Provider status and retry')))
         settings.addWidget(d.source_status_host)
         d.source_status_host.show()
         d._discovery_search_layout.setSpacing(10)
@@ -490,20 +491,20 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         self.paging_host = d.show_more_btn.parentWidget()
         self.paging_host.setMinimumHeight(38)
         self.paging_host.layout().setContentsMargins(0,3,0,5)
-        self.paging_summary = QLabel('All loaded results')
+        self.paging_summary = QLabel(tr('All loaded results'))
         self.paging_summary.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.paging_summary.setStyleSheet('font-size:13px;color:#a5b0bf;')
         self.paging_host.layout().addWidget(self.paging_summary)
         d.show_more_btn.installEventFilter(d)
         # Preserve Import's existing panel and all of its controls.
-        settings.addWidget(QLabel('Hero rendering · Static hero enables reduced motion'))
+        settings.addWidget(QLabel(tr('Hero rendering · Static hero enables reduced motion')))
         d.animation_rate.parentWidget().layout().removeWidget(d.animation_rate)
         d.render_scale.parentWidget().layout().removeWidget(d.render_scale)
         settings.addWidget(d.animation_rate); settings.addWidget(d.render_scale)
-        settings.addWidget(QLabel('Utilities'))
+        settings.addWidget(QLabel(tr('Utilities')))
         for button in (d.preferences_btn,d.sources_btn,d.about_btn,d.google_books_key_btn):
             button.setParent(self.settings_window); settings.addWidget(button)
-        close = QPushButton('Done'); close.clicked.connect(self.settings_window.hide); outer.addWidget(close)
+        close = QPushButton(tr('Done')); close.clicked.connect(self.settings_window.hide); outer.addWidget(close)
         self.settings_window.resize(590,650)
         self.settings_window.hide()
 
@@ -533,7 +534,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
             grid.addWidget(label,0,i); grid.addWidget(value,1,i)
             self.fact_values.append(value)
         d._hero_text_layout.insertWidget(d._hero_text_layout.count()-1,self.facts)
-        self.details_button = QPushButton('Full synopsis and details…')
+        self.details_button = QPushButton(tr('Full synopsis and details…'))
         self.details_button.setAutoDefault(False)
         self.details_button.clicked.connect(self.details)
         d._hero_text_layout.insertWidget(d._hero_text_layout.count()-1,self.details_button,0,Qt.AlignmentFlag.AlignLeft)
@@ -548,7 +549,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
 
     def details(self):
         from calibre_plugins.manganana.metadata.description_text import normalize_description
-        d=self.d;view=QDialog(d);view.setWindowTitle('Selected work · full synopsis and metadata')
+        d=self.d;view=QDialog(d);view.setWindowTitle(tr('Selected work · full synopsis and metadata'))
         layout=QVBoxLayout(view);scroll=QScrollArea();scroll.setWidgetResizable(True)
         text=QLabel();text.setTextFormat(Qt.TextFormat.PlainText);text.setWordWrap(True)
         text.setContentsMargins(12,12,20,12)
@@ -559,7 +560,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         if md.get('tags'):
             text.setText(text.text()+'\n\nGenres: '+', '.join(str(tag)for tag in md['tags']))
         scroll.setWidget(text);layout.addWidget(scroll,1)
-        close=QPushButton('Done');close.clicked.connect(view.accept);layout.addWidget(close)
+        close=QPushButton(tr('Done'));close.clicked.connect(view.accept);layout.addWidget(close)
         view.resize(640,480);view.exec()
 
 
@@ -571,13 +572,13 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         self.inventory_header.layout().setContentsMargins(28,6,18,6)
         d.inventory_heading.setStyleSheet('font-size:24px;font-weight:600;')
         d.volume_count_label.setStyleSheet('font-size:13px;color:#c2ccda;')
-        self.inventory_more=QPushButton('More')
+        self.inventory_more=QPushButton(tr('More'))
         menu=QMenu(self.inventory_more)
-        menu.addAction('Select Range…',d._choose_range)
-        menu.addAction('Clear selection',d.clear_volume_btn.click)
+        menu.addAction(tr('Select Range…'),d._choose_range)
+        menu.addAction(tr('Clear selection'),d.clear_volume_btn.click)
         menu.addSeparator()
-        menu.addAction('Sort ascending',lambda:d.inventory_order.setCurrentIndex(0))
-        menu.addAction('Sort descending',lambda:d.inventory_order.setCurrentIndex(1))
+        menu.addAction(tr('Sort ascending'),lambda:d.inventory_order.setCurrentIndex(0))
+        menu.addAction(tr('Sort descending'),lambda:d.inventory_order.setCurrentIndex(1))
         self.inventory_more.setMenu(menu)
         self.inventory_header.layout().addWidget(self.inventory_more)
         self.sort_button=QPushButton();self.sort_button.setAutoDefault(False)
@@ -616,13 +617,13 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         self.carousel = VolumeCarousel(d,self.carousel_host)
         d.inventory_stack.addWidget(self.carousel_host)
         d.inventory_stack.addWidget(self.loading_page)
-        self.empty_gallery=QLabel('Select a search result to see available books.')
+        self.empty_gallery=QLabel(tr('Select a search result to see available books.'))
         self.empty_gallery.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_gallery.setProperty('ankaRole','empty')
         self.empty_gallery.setWordWrap(True)
         self.message_page = QWidget();message=QVBoxLayout(self.message_page)
         message.addStretch();message.addWidget(self.empty_gallery)
-        self.retry_button=QPushButton('Retry inventory');self.retry_button.setAutoDefault(False)
+        self.retry_button=QPushButton(tr('Retry inventory'));self.retry_button.setAutoDefault(False)
         self.retry_button.clicked.connect(d._retry_inventory)
         message.addWidget(self.retry_button,0,Qt.AlignmentFlag.AlignHCenter);message.addStretch()
         d.inventory_stack.addWidget(self.message_page)
@@ -650,7 +651,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         d.footer.stack.removeWidget(activity)
         d.log.setParent(d.footer)
         self.log_popup = QDialog(d)
-        self.log_popup.setWindowTitle('MangaAnkā · Activity Log')
+        self.log_popup.setWindowTitle(tr('MangaAnkā · Activity Log'))
         log_layout = QVBoxLayout(self.log_popup)
         log_layout.addWidget(d.log)
         log_actions=QHBoxLayout()
@@ -662,7 +663,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         # Original log model/copy/save remain intact; expansion uses a separate bounded view.
         d.log_toggle_btn.clicked.disconnect()
         d.log_toggle_btn.clicked.connect(self.show_log)
-        d.log_toggle_btn.setText('☷   Activity Log  ›')
+        d.log_toggle_btn.setText(tr('☷   Activity Log  ›'))
         d.log_toggle_btn.setStyleSheet('font-size:14px;')
         bar = QWidget(); row = QHBoxLayout(bar); row.setContentsMargins(0,0,0,0); row.setSpacing(12)
         row.addWidget(d.log_toggle_btn)
@@ -745,7 +746,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
             row.chapter_count_label.setVisible(count is not None)
             row.count_line.setVisible(count is not None or any(
                 b.accessibleName().startswith('Edition:') for b in row.count_line.findChildren(ProviderBadgeWidget)))
-        self.results_count.setText(f'{visible} results')
+        self.results_count.setText(tr('{} results').format(visible))
         self.paging_summary.setVisible(not d.show_more_btn.isVisible())
 
 
@@ -793,12 +794,12 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         self.inventory_state=state;self.loading=state=='loading';d=self.d
         d.inventory_stack_host.setProperty('inventoryState',state)
         noun='chapters' if d.workflow_mode=='chapter' else 'volumes'
-        self.loading_title.setText(f'Loading {noun}…')
-        self.loading_detail.setText(detail or 'Reading the selected source listing and resolving its downloadable inventory.')
+        self.loading_title.setText(tr(f'Loading {noun}…'))
+        self.loading_detail.setText(tr(detail or 'Reading the selected source listing and resolving its downloadable inventory.'))
         self.header_stack.setCurrentWidget(self.loading_header if state=='loading' else self.inventory_header)
-        self.empty_gallery.setText(detail or {'idle':'Select a search result to see available books.',
+        self.empty_gallery.setText(tr(detail or {'idle':'Select a search result to see available books.',
             'empty':f'No downloadable {noun} were found for this source and language.',
-            'error':f'Could not load {noun}. Retry or choose another search result.'}.get(state,''))
+            'error':f'Could not load {noun}. Retry or choose another search result.'}.get(state,'')))
         self.retry_button.setVisible(state=='error')
         d.inventory_stack.setCurrentWidget(self.loading_page if state=='loading' else
             self.carousel_host if state=='ready' else self.message_page)
@@ -814,12 +815,15 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         has_rows=any(isinstance(d.volume_list.itemWidget(d.volume_list.item(i)),VolumeRowWidget) for i in range(d.volume_list.count()))
         workflow=d.workflow_state
         acquisition=getattr(workflow,'chapter_acquisition_state' if d.workflow_mode=='chapter' else 'volume_acquisition_state','idle')
-        if acquisition=='terminal_failure':self.set_state('error',getattr(d,'_chapter_acquisition_error','') or 'The selected source could not resolve its inventory. Retry or select another result.')
+        if d.loaded_metadata and not d.language.currentData():
+            self.set_state('empty', tr('Choose an available language for this title.'
+                if d.loaded_metadata.get('available_languages') else 'No languages reported'))
+        elif acquisition=='terminal_failure':self.set_state('error',getattr(d,'_chapter_acquisition_error','') or 'The selected source could not resolve its inventory. Retry or select another result.')
         elif d._volume_plan_loading or d._volume_resolution_pending():self.set_state('loading')
         elif d.workflow_mode=='chapter' and d.loaded_metadata and not workflow.chapter_presentation_frozen:self.set_state('loading','Resolving downloadable chapters and publication structure.')
         elif has_rows:self.set_state('ready')
         elif acquisition=='ready':self.set_state('empty')
-        elif getattr(d,'_immediate_info',None) or d.load_btn.text()=='Loading...':self.set_state('loading')
+        elif getattr(d,'_immediate_info',None) or d._manga_request_id in d._manga_load_contexts:self.set_state('loading')
         elif self.inventory_state!='error':self.set_state('idle')
 
 
@@ -943,7 +947,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         for key,label in d.stage_labels.items():
             titles={'choose_manga':'1 Choose Manga','book_customization':'2 Customize','finalization':'3 Finalize'}
             full={'choose_manga':'1 Choose Manga','book_customization':'2 Book Customization','finalization':'3 Finalization'}
-            label.setText((titles if d.width()<1100 else full)[key])
+            label.setText(tr((titles if d.width()<1100 else full)[key]))
             label.setStyleSheet('font-size:14px;padding:8px 9px;' if d.width()<1100 else '')
         d.header.name_label.setStyleSheet('font-family:Geist;font-size:'+('22' if d.width()<1100 else '25')+'px;font-weight:700;')
         d.header._reflow()
@@ -1045,13 +1049,13 @@ QPushButton:disabled {color:#73818a;}''');actions.addWidget(button)
         d=self.d;books=d._selected_import_books()
         inspecting=d._import_inspection is not None
         self.import_summary.setText(d._import_inspection_message if inspecting else
-            f'{len(books)} '+('book' if len(books)==1 else 'books')+f' selected · {sum(b["pages"] for b in books)} pages' if books else 'No books selected.')
+            f"{tr('Books selected')}: {len(books)} · {tr('Pages')}: {sum(b['pages'] for b in books)}" if books else tr('No books selected.'))
         self.import_overview.set_books(d._import_books,d._selected_import_ids)
 
     def sort_direction(self,*_):
         descending=bool(self.d.inventory_order.currentData())
         name='Descending' if descending else 'Ascending'
-        self.sort_button.setText(name)
+        self.sort_button.setText(tr(name))
         self.sort_button.setIcon(QIcon(str(asset_root()/('assets/ui/icons/sort-'+name.lower()+'.svg'))))
         self.sort_button.setIconSize(QSize(18,18))
         self.sort_button.setAccessibleName('Sort '+name.lower()+'; activate to reverse')
@@ -1074,7 +1078,7 @@ QPushButton:disabled {color:#73818a;}''');actions.addWidget(button)
             d.selected_title.setToolTip(title);d.selected_title.setWordWrap(False)
             d.selected_title.setText(QFontMetrics(d.selected_title.font()).elidedText(title,Qt.TextElideMode.ElideRight,max(100,d.selected_title.width())))
         if not hasattr(self,'empty_instruction'):
-            self.empty_instruction=QLabel('Choose Volumes or Chapters, then search your enabled manga sources.\nUse Import for local CBZ and PDF books.')
+            self.empty_instruction=QLabel(tr('Choose Volumes or Chapters, then search your enabled manga sources.\nUse Import for local CBZ and PDF books.'))
             self.empty_instruction.setWordWrap(True);self.empty_instruction.setStyleSheet('font-size:15px;color:#c1cad8;')
             d._hero_text_layout.insertWidget(2,self.empty_instruction)
         self.empty_instruction.hide()

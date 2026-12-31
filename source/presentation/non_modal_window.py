@@ -1,4 +1,5 @@
 """Plugin-local window modality and visible pinned-library integration."""
+from calibre_plugins.manganana.common.i18n import tr
 import weakref
 from copy import deepcopy
 from qt.core import (QDialog as QtDialog, QMessageBox as QtMessageBox,
@@ -49,7 +50,7 @@ class PluginMessageBox(ScopedExec,QtMessageBox):
 
     @classmethod
     def _message(cls, icon, parent, title, text, buttons=None, default=None):
-        box = cls(parent); box.setWindowTitle(title); box.setText(text); box.setIcon(icon)
+        box = cls(parent); box.setWindowTitle(tr(title)); box.setText(tr(text)); box.setIcon(icon)
         box.setStandardButtons(buttons or cls.StandardButton.Ok)
         if default is not None: box.setDefaultButton(default)
         answer = box.exec(); box.deleteLater()
@@ -72,7 +73,7 @@ class PluginMessageBox(ScopedExec,QtMessageBox):
 class PluginFileDialog(ScopedExec,QtFileDialog):
     @classmethod
     def _files(cls, parent, caption, directory, filters, mode, save=False, native=False):
-        dialog = cls(parent, caption, directory, filters); scope_dialog(dialog)
+        dialog = cls(parent, tr(caption), directory, filters); scope_dialog(dialog)
         # Keep the same owned-dialog lifetime for either platform presentation.
         dialog.setProperty('mangaankaNativeFileDialog',bool(native))
         dialog.setOption(cls.Option.DontUseNativeDialog, not native)
@@ -138,9 +139,9 @@ class NonModalSession(QObject):
         self.label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.label.setStyleSheet('font-size:12px;color:#b6d6d0;')
         row.addWidget(self.label, 1)
-        self.resume = QPushButton('Resume import'); self.resume.clicked.connect(self.resume_import)
-        self.keep_files = QPushButton('Keep files & continue'); self.keep_files.clicked.connect(self.release_pending)
-        self.results = QPushButton('View results'); self.results.clicked.connect(self.show_notice)
+        self.resume = QPushButton(tr('Resume import')); self.resume.clicked.connect(self.resume_import)
+        self.keep_files = QPushButton(tr('Keep files & continue')); self.keep_files.clicked.connect(self.release_pending)
+        self.results = QPushButton(tr('View results')); self.results.clicked.connect(self.show_notice)
         row.addWidget(self.resume); row.addWidget(self.keep_files); row.addWidget(self.results)
         dialog.footer.stack.insertWidget(0, bar)
         self.refresh()
@@ -150,14 +151,14 @@ class NonModalSession(QObject):
         if not self.active or d is None or d._closing: return
         available = d.destination.available()
         path = d.destination.identity.path
-        text = 'Destination library: '+path
-        if not available: text += '\nCalibre is using another library. Return to this destination to import.'
-        elif self.pending: text += '\nPrepared books are waiting. Retry their import when ready.'
+        text = tr('Destination library') + ': ' + path
+        if not available: text += '\n'+tr('Calibre is using another library. Return to this destination to import.')
+        elif self.pending: text += '\n'+tr('Prepared books are waiting. Retry their import when ready.')
         self.label.setText(text); self.label.setToolTip(path)
         self.resume.setVisible(self.pending is not None); self.resume.setEnabled(available)
         self.keep_files.setVisible(self.pending is not None)
         self.results.setVisible(bool(self.notices))
-        self.results.setText(self.notices[0][0] if len(self.notices)==1 else 'Notifications ('+str(len(self.notices))+')')
+        self.results.setText(self.notices[0][0] if len(self.notices)==1 else tr('Notifications') + ' ('+str(len(self.notices))+')')
 
     def before_library_change(self):
         d = self._dialog()
@@ -186,7 +187,7 @@ class NonModalSession(QObject):
         self.pending = dict(result=deepcopy(result), requests=deepcopy(requests),
             indices=deepcopy(d._active_series_indices), replace=getattr(d,'_active_replace_existing',False),
             tags=getattr(d,'_active_import_tags',()))
-        self.resume.setText('Retry prepared imports')
+        self.resume.setText(tr('Retry prepared imports'))
         self.refresh()
 
     def resume_import(self):

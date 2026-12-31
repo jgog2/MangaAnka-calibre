@@ -1,4 +1,5 @@
 """Bounded local search history, cached artwork and search-home navigation."""
+from calibre_plugins.manganana.common.i18n import tr
 import base64
 from qt.core import (QObject, QWidget, QStackedWidget, QVBoxLayout, QPushButton,
     QLabel, QListWidget, QListWidgetItem, QMenu, Qt, QSize, QIcon, QPixmap,
@@ -45,10 +46,10 @@ class RecentSearches(QObject):
         column = QVBoxLayout(self.page)
         column.setContentsMargins(0, 8, 0, 0)
         column.setSpacing(8)
-        title = QLabel('Recent searches')
+        title = QLabel(tr('Recent searches'))
         title.setStyleSheet('font-size:14px;font-weight:600;')
         column.addWidget(title)
-        self.empty = QLabel('Your recent searches will appear here.')
+        self.empty = QLabel(tr('Your recent searches will appear here.'))
         self.empty.setWordWrap(True)
         column.addWidget(self.empty)
         self.list = QListWidget()
@@ -66,7 +67,7 @@ class RecentSearches(QObject):
         self.list.itemActivated.connect(self.run_item)
         column.addWidget(self.list, 1)
         self.stack.addWidget(self.page)
-        self.clear_button = QPushButton('Clear recent searches')
+        self.clear_button = QPushButton(tr('Clear recent searches'))
         self.clear_button.setAutoDefault(False)
         self.clear_button.clicked.connect(self.clear)
         dialog.fidelity.paging_host.layout().addWidget(self.clear_button)
@@ -98,7 +99,7 @@ class RecentSearches(QObject):
             item.setSizeHint(QSize(0, 66))
             item.setToolTip('Search again: ' + query)
             self.list.addItem(item)
-        self.empty.setText(self.warning or 'Your recent searches will appear here.')
+        self.empty.setText(self.warning or tr('Your recent searches will appear here.'))
         self.empty.setVisible(bool(self.warning) or not self.queries)
         self.clear_button.setEnabled(bool(self.queries))
 
@@ -191,7 +192,7 @@ class RecentSearches(QObject):
         d._publish_discovery_records([])
         d.search_box.clear()
         d.search_btn.setEnabled(True)
-        d.search_btn.setText('Search')
+        d.search_btn.setText(tr('Search'))
         d._set_cancel_action(False)
         d._set_search_progress_visible(False)
         d._set_work_progress_visible(False)
@@ -235,7 +236,7 @@ class RecentSearches(QObject):
             return
         query = item.data(Qt.ItemDataRole.UserRole)
         menu = QMenu(self.list)
-        action = menu.addAction('Remove from recent searches')
+        action = menu.addAction(tr('Remove from recent searches'))
         action.triggered.connect(lambda *_: self.remove(query))
         try:
             menu.exec(self.list.mapToGlobal(position))

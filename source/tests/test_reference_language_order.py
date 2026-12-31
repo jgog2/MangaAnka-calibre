@@ -15,6 +15,7 @@ class Combo:
     def blockSignals(self, _blocked): pass
     def clear(self): self.items=[]; self.index=-1
     def addItem(self, label, value): self.items.append((label,value))
+    def insertItem(self, index, label, value): self.items.insert(index, (label,value))
     def findData(self, value):
         return next((i for i,row in enumerate(self.items) if row[1]==value),-1)
     def setCurrentIndex(self, index): self.index=index
@@ -48,7 +49,7 @@ def execute_language_flow(available, requested='', preference='en'):
                'requested_language':requested,'prefs':{'language':preference},
                'provider_description':'','pending':{},
                'MAJOR_MANGA_LANGUAGES':(('English','en'),('Spanish','es')),
-               'language_label':lambda code:code}
+               'language_label':lambda code:code, 'tr':lambda text:text}
     exec(compile(ast.Module(body=[populate],type_ignores=[]),'app/main.py','exec'),namespace)
     exec(compile(ast.Module(body=statements,type_ignores=[]),'app/main.py','exec'),namespace)
     return dialog
@@ -78,10 +79,10 @@ class ReferenceLanguageOrderTests(unittest.TestCase):
         self.assertEqual('en',dialog.language.currentData())
         self.assertEqual([{'requested_language':'en'}],dialog.evidence)
 
-    def test_reference_receives_actual_spanish_fallback_not_english_preference(self):
+    def test_unavailable_preference_waits_for_explicit_choice(self):
         dialog=execute_language_flow(['es'])
-        self.assertEqual('es',dialog.language.currentData())
-        self.assertEqual([{'requested_language':'es'}],dialog.evidence)
+        self.assertIsNone(dialog.language.currentData())
+        self.assertEqual([{'requested_language':''}],dialog.evidence)
 
     def test_explicit_english_selection_with_multiple_provider_languages(self):
         dialog=execute_language_flow(['en','es'],requested='en',preference='es')
@@ -98,7 +99,7 @@ class ReferenceLanguageOrderTests(unittest.TestCase):
     def test_google_context_uses_populated_language_without_assuming_english(self):
         for languages,eligible in ((['en'],True),(['es'],False)):
             with self.subTest(languages=languages):
-                dialog=execute_language_flow(languages)
+                dialog=execute_language_flow(languages,requested=languages[0])
                 resolver=GoogleBooksArtworkResolver(api_key='fake-key',enabled=True,
                     request_json=lambda _params:{'items':[]})
                 result=resolver.resolve({**dialog.evidence[0],'edition_profile':'standard',

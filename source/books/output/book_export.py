@@ -106,14 +106,20 @@ def _write_pdf(path, pages, title, check, comicinfo=None):
     return count
 
 
-def write_book(output, output_format, pages, title='', comicinfo=None, check=None, finalizing=None, metrics=None):
-    if output_format not in ('cbz', 'pdf'):
+def write_book(output, output_format, pages, title='', comicinfo=None, check=None, finalizing=None, metrics=None,
+               reading_direction='rtl', cover_path=None):
+    if output_format not in ('cbz', 'pdf', 'epub'):
         raise ValueError('Unsupported output format.')
     partial = Path(str(output) + '.part')
     metrics = metrics if metrics is not None else {}
     metrics['write_seconds'] = 0.0
     try:
-        if output_format == 'pdf':
+        if output_format == 'epub':
+            from calibre_plugins.manganana.books.output.epub_export import write_epub, validate_epub
+            count = write_epub(partial, pages, title, comicinfo, check, metrics, reading_direction, cover_path)
+            if finalizing: finalizing()
+            validate_epub(partial, count, check)
+        elif output_format == 'pdf':
             count = _write_pdf(partial, pages, title, check, comicinfo)
             if finalizing: finalizing()
             validate_pdf(partial, count, check)

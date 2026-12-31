@@ -4,6 +4,7 @@ from qt.core import (Qt, QWidget, QLabel, QCheckBox, QPushButton, QToolButton,
     QVBoxLayout, QHBoxLayout, QGridLayout, QFormLayout, QStackedWidget, QScrollArea,
     QListWidget, QGroupBox, QSizePolicy, QSpinBox, QPainter, QColor, QRectF,
     QEvent, QMenu, QStyle, QStyleOptionButton, QIcon, QAbstractSpinBox, QTransform, QSize)
+from calibre_plugins.manganana.common.i18n import tr
 from calibre_plugins.manganana.presentation.choose_manga_reference import ReferenceFidelityLayout, accent_style
 from calibre_plugins.manganana.presentation.choose_manga_design import TILE_STYLE, PICK_STYLE, CoverToggle
 from types import MethodType
@@ -147,7 +148,7 @@ def polish_preferences(dialog):
     if dialog.property('seafoamPreferences'):
         return
     dialog.setProperty('seafoamPreferences', True)
-    dialog.setWindowTitle('MangaAnkā · Preferences')
+    dialog.setWindowTitle(tr('MangaAnkā · Preferences'))
     dialog.setStyleSheet(dialog.styleSheet()+SETTINGS_STYLE)
     root = dialog.layout();old = dialog.preferences_scroll
     groups = [old.widget().layout().itemAt(i).widget() for i in range(old.widget().layout().count())]
@@ -191,6 +192,8 @@ def polish_preferences(dialog):
             form.setWidget(row,QFormLayout.ItemRole.LabelRole,text)
             form.setWidget(row,QFormLayout.ItemRole.FieldRole,line)
             dialog.settings_switches.append(switch)
+    from calibre_plugins.manganana.common.i18n import localize_controls
+    localize_controls(dialog)
     dialog.resize(790,610)
 
 
@@ -307,12 +310,38 @@ QPushButton#tertiaryAction {font-size:12px;}
                 line=options.takeAt(i).layout();line.setParent(None)
                 line.removeWidget(d.url);line.removeWidget(d.load_btn);line.deleteLater()
                 self.discovery_fields.addWidget(d.url,1,0);self.discovery_fields.addWidget(d.load_btn,1,1)
+        from calibre_plugins.manganana.app.main import (
+            CappedComboBox, LANGUAGE_LABELS, prefs, reading_language)
+        # The search preference survives title changes. The second selector is
+        # scoped to the current listing and can never change the preference.
+        d.reading_combo = CappedComboBox(max_popup_rows=12)
+        d.reading_combo.setAccessibleName(tr('Reading language'))
+        for code, label in LANGUAGE_LABELS.items():
+            d.reading_combo.addItem(tr(label), code)
+        d.reading_combo.setCurrentIndex(d.reading_combo.findData(reading_language()))
+        d.show_other_languages = QCheckBox(tr('Show all'))
+        d.show_other_languages.setToolTip(tr('Include listings in other languages. Downloads still require a language choice.'))
+        d.show_other_languages.setChecked(bool(prefs['show_other_languages']))
+        selectors = QGridLayout()
+        selectors.setColumnStretch(1, 1)
+        for index, (caption, combo) in enumerate((
+                ('Reading language', d.reading_combo), ('This title', d.language))):
+            label = QLabel(tr(caption))
+            label.setBuddy(combo)
+            combo.setAccessibleName(label.text())
+            combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            combo.setMinimumWidth(90)
+            selectors.addWidget(label, index, 0)
+            selectors.addWidget(combo, index, 1, 1, 1 + index)
+        selectors.addWidget(d.show_other_languages, 0, 2)
+        column.addLayout(selectors)
+        d.language.show()
         self.prefer_row = QHBoxLayout();self.prefer_row.setSpacing(8)
-        self.prefer_label = QLabel('Prefer Colored');self.prefer_row.addWidget(self.prefer_label)
+        self.prefer_label = QLabel(tr('Prefer Colored'));self.prefer_row.addWidget(self.prefer_label)
         self.color_switch = BoundSwitch(d.prefer_colored,name='Prefer Colored');self.prefer_row.addWidget(self.color_switch)
         self.prefer_row.addStretch(1)
         column.addLayout(self.prefer_row)
-        d.url.setPlaceholderText('Paste a direct manga link…');d.url.setAccessibleName('Direct Link')
+        d.url.setPlaceholderText(tr('Paste a direct manga link…'));d.url.setAccessibleName('Direct Link')
         d.url.show();d.load_btn.show()
         for label in d.discovery_options.findChildren(QLabel):
             if label.text() in ('Direct Link','Choose Volumes, Chapters, or Import to begin.'):
@@ -327,27 +356,26 @@ QPushButton#tertiaryAction {font-size:12px;}
         d = self.d;view = self.settings_window
         view.setProperty('seafoamSettings',True)
         park_layout(view.layout(),self.parking)
-        view.setWindowTitle('MangaAnkā · Settings');view.setStyleSheet(SETTINGS_STYLE)
+        view.setWindowTitle(tr('MangaAnkā · Settings'));view.setStyleSheet(SETTINGS_STYLE)
         root = view.layout();root.setContentsMargins(16,14,16,14);root.setSpacing(12)
-        heading = QLabel('Settings');heading.setStyleSheet('font-size:21px;font-weight:600;');root.addWidget(heading)
-        general, column = page();form = form_card('Acquisition',column)
-        form.addRow('Language',d.language);d.language.show()
+        heading = QLabel(tr('Settings'));heading.setStyleSheet('font-size:21px;font-weight:600;');root.addWidget(heading)
+        general, column = page()
         utilities=form_card('Application',column)
-        d.check_updates_btn=QPushButton('Check for updates')
+        d.check_updates_btn=QPushButton(tr('Check for updates'))
         d.check_updates_btn.setAutoDefault(False)
         d.check_updates_btn.clicked.connect(lambda: d.release_updates.check(manual=True))
         utilities.addRow(d.check_updates_btn)
-        d.update_status=QLabel('Official stable releases only');d.update_status.setWordWrap(True)
+        d.update_status=QLabel(tr('Official stable releases only'));d.update_status.setWordWrap(True)
         utilities.addRow(d.update_status)
-        d.release_notes_btn=QPushButton('Release notes & download…');d.release_notes_btn.hide()
+        d.release_notes_btn=QPushButton(tr('Release notes & download…'));d.release_notes_btn.hide()
         d.release_notes_btn.clicked.connect(lambda: d.release_updates.open_release_page())
         utilities.addRow(d.release_notes_btn)
         from calibre_plugins.manganana.app.main import prefs
-        d.automatic_update_checks=QCheckBox('Check automatically')
+        d.automatic_update_checks=QCheckBox(tr('Check automatically'))
         d.automatic_update_checks.setChecked(bool(prefs.get('update_auto_check',True)))
         updates_switch=BoundSwitch(d.automatic_update_checks,name='Check automatically')
         d.automatic_update_checks.hide();d.automatic_update_checks.setParent(self.parking)
-        utilities.addRow('Automatic updates check',updates_switch)
+        utilities.addRow(tr('Automatic updates check'),updates_switch)
         def automatic_changed(enabled):
             prefs['update_auto_check']=bool(enabled)
             updater=getattr(d,'release_updates',None)
@@ -355,25 +383,25 @@ QPushButton#tertiaryAction {font-size:12px;}
                 updater.worker.requestInterruption()
         d.automatic_update_checks.toggled.connect(automatic_changed)
         for button in (d.preferences_btn,d.about_btn):utilities.addRow(button);button.show()
-        d.google_books_key_btn.setText('Google Books (optional)…')
+        d.google_books_key_btn.setText(tr('Google Books (optional)…'))
         utilities.addRow(d.google_books_key_btn)
         d._refresh_google_books_key_button()
         notifications=form_card('Notifications',column)
         from calibre_plugins.manganana.app.main import prefs
-        d.completion_sound_enabled=QCheckBox('Completion sounds')
+        d.completion_sound_enabled=QCheckBox(tr('Completion sounds'))
         d.completion_sound_enabled.setChecked(bool(prefs.get('completion_sounds',True)))
         sound_switch=BoundSwitch(d.completion_sound_enabled,name='Completion sounds')
         d.completion_sound_enabled.hide();d.completion_sound_enabled.setParent(self.parking)
         sound_row=QHBoxLayout();sound_row.addWidget(sound_switch);sound_row.addStretch(1)
-        d.completion_sound_preview=QPushButton('Preview')
+        d.completion_sound_preview=QPushButton(tr('Preview'))
         d.completion_sound_preview.setToolTip('Hear the built-in bell, including when automatic sounds are muted.')
         d.completion_sound_preview.clicked.connect(lambda:d.completion_audio.play('preview'))
-        sound_row.addWidget(d.completion_sound_preview);notifications.addRow('Completion sound',sound_row)
+        sound_row.addWidget(d.completion_sound_preview);notifications.addRow(tr('Completion sound'),sound_row)
         def sound_changed(enabled):
             prefs['completion_sounds']=bool(enabled)
             if not enabled:d.completion_audio.stop()
         d.completion_sound_enabled.toggled.connect(sound_changed)
-        d.completion_sound_status=QLabel('Only verified, fully successful batches ring.');d.completion_sound_status.setWordWrap(True)
+        d.completion_sound_status=QLabel(tr('Only verified, fully successful batches ring.'));d.completion_sound_status.setWordWrap(True)
         notifications.addRow(d.completion_sound_status)
         column.addStretch(1)
         sources,column=page();form=form_card('Manga sources',column)
@@ -381,14 +409,14 @@ QPushButton#tertiaryAction {font-size:12px;}
         d.source_status_layout.setDirection(QHBoxLayout.Direction.TopToBottom)
         form.addRow(d.source_status_host);d.source_status_host.show();column.addStretch(1)
         rendering,column=page();form=form_card('Hero rendering',column)
-        form.addRow('Animation',d.animation_rate);form.addRow('Resolution',d.render_scale)
+        form.addRow(tr('Animation'),d.animation_rate);form.addRow(tr('Resolution'),d.render_scale)
         d.animation_rate.show();d.render_scale.show();column.addStretch(1)
         display,column=page()
         from calibre_plugins.manganana.presentation.interface_scale import add_display_settings
         add_display_settings(d,column,form_card);column.addStretch(1)
         host,self.settings_navigation,self.settings_pages=navigation(view,[('General',general),('Sources',sources),('Display',display),('Rendering',rendering)])
         root.addWidget(host,1)
-        done=QPushButton('Done');done.setObjectName('primaryAction');done.clicked.connect(view.hide)
+        done=QPushButton(tr('Done'));done.setObjectName('primaryAction');done.clicked.connect(view.hide)
         row=QHBoxLayout();row.addStretch(1);row.addWidget(done);root.addLayout(row)
         view.resize(720,480)
 
@@ -440,7 +468,7 @@ QPushButton#tertiaryAction {font-size:12px;}
             more=QToolButton();more.setText('…');more.setAccessibleName(section+' preset actions')
             more.setStyleSheet('QToolButton {padding:1px 6px;} QToolButton::menu-indicator {image:none;width:0;}')
             more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            actions=QMenu(more);actions.addAction('Save Preset…',save.click);actions.addMenu(menu);more.setMenu(actions)
+            actions=QMenu(more);actions.addAction(tr('Save Preset…'),save.click);actions.addMenu(menu);more.setMenu(actions)
             row(section,'Preset',[(combo,1),(more,0)])
         preset('Page Framing',d.framing_preset,d.save_framing_preset,d.framing_preset_menu)
         self.framing_value=self._numeric(d.page_framing,'Page framing value')
@@ -474,7 +502,7 @@ QPushButton#tertiaryAction {font-size:12px;}
             # Search and Direct Link inputs aligned at every scale.
             d=self.d
             width=0
-            for button,texts in ((d.search_btn,(d.search_btn.text(),)),(d.load_btn,('Load','Loading...'))):
+            for button,texts in ((d.search_btn,(d.search_btn.text(),)),(d.load_btn,(tr('Load'),tr('Loading...')))):
                 option=QStyleOptionButton();button.initStyleOption(option)
                 for text in texts:
                     content=QSize(option.fontMetrics.horizontalAdvance(text),option.fontMetrics.height())
@@ -490,7 +518,7 @@ QPushButton#tertiaryAction {font-size:12px;}
 
     @staticmethod
     def _section_title(section,expanded):
-        section.header.setText(section.title.replace('&','&&'))
+        section.header.setText(tr(section.title.replace('&','&&')))
         icon=QIcon(str(asset_root()/'assets/ui/icons/chevron-down.svg'))
         if not expanded:icon=QIcon(icon.pixmap(QSize(12,12)).transformed(QTransform().rotate(-90)))
         section.header.setIcon(icon);section.header.setIconSize(QSize(12,12))
@@ -562,7 +590,7 @@ QPushButton#tertiaryAction {font-size:12px;}
         books=self.d._selected_import_books();inspecting=self.d._import_inspection is not None
         if not books and not inspecting:self.import_summary.clear()
         loaded=bool(self.d._import_books)
-        if loaded and not books and not inspecting:self.import_summary.setText('0 books selected')
+        if loaded and not books and not inspecting:self.import_summary.setText(tr('0 books selected'))
         self.import_summary.setVisible(loaded or inspecting)
         self.import_overview.setVisible(loaded)
         self.import_details_page.layout().setStretch(self.import_empty_space,0 if loaded else 1)

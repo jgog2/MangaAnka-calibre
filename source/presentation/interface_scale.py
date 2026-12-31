@@ -1,4 +1,5 @@
 """Plugin-local text scaling; Qt continues to own device-pixel-ratio scaling."""
+from calibre_plugins.manganana.common.i18n import tr
 import re
 import weakref
 from qt.core import QObject, QWidget, QTimer, QEvent
@@ -154,16 +155,16 @@ def add_display_settings(dialog, layout, form_card):
     dialog.interface_scale_percent.setSingleStep(5)
     dialog.interface_scale_percent.setSuffix('%')
     dialog.interface_scale_percent.setValue(int(prefs.get('interface_scale_percent', 100)))
-    form.addRow('Text & control scale', dialog.interface_scale_mode)
-    form.addRow('Adjustment', dialog.interface_scale_percent)
+    form.addRow(tr('Text & control scale'), dialog.interface_scale_mode)
+    form.addRow(tr('Adjustment'), dialog.interface_scale_percent)
     preview = QFrame(); preview.setProperty('interfaceScalePreview', True)
     preview.setObjectName('card'); column = QVBoxLayout(preview)
-    title = QLabel('MangaAnkā'); body = QLabel('A preview of interface text')
+    title = QLabel('MangaAnkā'); body = QLabel(tr('A preview of interface text'))
     column.addWidget(title); column.addWidget(body)
-    form.addRow('Preview', preview)
-    note = QLabel('Changes apply when MangaAnkā is reopened. Auto adapts to the available screen; Windows DPI scaling remains automatic.')
+    form.addRow(tr('Preview'), preview)
+    note = QLabel(tr('Changes apply when MangaAnkā is reopened. Auto adapts to the available screen; Windows DPI scaling remains automatic.'))
     note.setWordWrap(True); form.addRow(note)
-    reset = QPushButton('Reset to Auto')
+    reset = QPushButton(tr('Reset to Auto'))
     form.addRow(reset)
 
     def update(*_):

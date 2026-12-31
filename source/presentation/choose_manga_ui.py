@@ -3,6 +3,7 @@
 All acquisitions, selection, generations, mappings and stage guards remain in
 the existing dialog. This subclass only arranges its native presentation.
 """
+from calibre_plugins.manganana.common.i18n import tr
 from qt.core import (Qt, QSize, QWidget, QLabel, QPushButton,
     QLineEdit, QComboBox, QVBoxLayout, QHBoxLayout, QGridLayout, QBoxLayout,
     QListView, QAbstractItemView, QTimer, QEvent, QFont, QPainter, QColor, QIcon,
@@ -100,8 +101,12 @@ class ChooseMangaDialog(MangaNanaDialog):
         return icon
 
     def __init__(self,gui,icon):
+        from calibre_plugins.manganana.app.main import prefs, reading_language
+        from calibre_plugins.manganana.common.i18n import configure, localize_controls
+        configure(prefs['ui_language'])
+        if not prefs.get('reading_language', ''):
+            prefs['reading_language'] = reading_language()
         super().__init__(gui,icon)
-        from calibre_plugins.manganana.app.main import prefs
         mode=prefs.get('acquisition_mode','volume')
         self._set_workflow_mode(mode if mode in ('volume','chapter','import') else 'volume')
         apply_presentation(self)
@@ -147,6 +152,34 @@ class ChooseMangaDialog(MangaNanaDialog):
         self.finished.connect(self._detach_ui_input)
         from calibre_plugins.manganana.presentation.non_modal_window import NonModalSession
         self.nonmodal_session=NonModalSession(self)
+        localize_controls(self)
+        localize_controls(self.fidelity.settings_window)
+        self.reading_combo.currentIndexChanged.connect(self._reading_changed)
+        self.show_other_languages.toggled.connect(self._show_other_changed)
+
+    def _show_other_changed(self, checked):
+        from calibre_plugins.manganana.app.main import prefs
+        prefs['show_other_languages'] = checked
+        self.saved_manga.refresh()
+
+    def _reading_changed(self, *_):
+        from calibre_plugins.manganana.app.main import prefs, populate_download_languages
+        code = self.reading_combo.currentData()
+        if not code or self._closing:
+            return
+        prefs['reading_language'] = code
+        self.saved_manga.refresh()
+        if self.loaded_metadata and self.workflow_mode != 'import' and self._manga_request_id not in self._manga_load_contexts:
+            previous = self.language.currentData()
+            populate_download_languages(self.language, self.loaded_metadata.get('available_languages') or [], code)
+            if self.language.currentData() != previous:
+                self._download_language_changed()
+
+    def _download_language_changed(self, *_):
+        super()._download_language_changed()
+        if self.loaded_metadata and hasattr(self, 'fidelity'):
+            self._refresh_hero()
+            self.fidelity.sync_inventory()
 
     def _detach_ui_input(self, *_):
         self._ui_input_active=False
@@ -212,7 +245,7 @@ class ChooseMangaDialog(MangaNanaDialog):
         from calibre_plugins.manganana.publication.inventory_coverage_ui import CoveragePresentation
         self.coverage_presentation=CoveragePresentation(self)
         menu.addSeparator()
-        self.retry_covers_action=menu.addAction('Retry covers')
+        self.retry_covers_action=menu.addAction(tr('Retry covers'))
         self.retry_covers_action.triggered.connect(self._retry_failed_covers)
         menu.aboutToShow.connect(self._refresh_cover_retry)
         self.fidelity.mode()
@@ -260,11 +293,11 @@ class ChooseMangaDialog(MangaNanaDialog):
         if not hasattr(self,'discovery_view'):return
         count=len(self.discovery_view.records);groups=len(self.discovery_view.model().roots)
         if getattr(self.discovery_view,'saved_mode',False):
-            self.fidelity.results_count.setText(f'{count} saved')
+            self.fidelity.results_count.setText(tr('{} saved').format(count))
             self.fidelity.results_count.setToolTip('Exact provider listings · H toggles the focused heart')
             self.fidelity.paging_summary.hide()
             return
-        self.fidelity.results_count.setText(f'{groups} group'+('s' if groups!=1 else '')+f' · {count}' if self.discovery_view.grouped else f'{count} results')
+        self.fidelity.results_count.setText(f'{groups} group'+('s' if groups!=1 else '')+f' · {count}' if self.discovery_view.grouped else tr('{} results').format(count))
         self.fidelity.results_count.setToolTip(f'{groups} groups · {count} provider listings')
         self.fidelity.paging_summary.setVisible(not self.show_more_btn.isVisible())
         recent=getattr(self,'recent_searches',None)
@@ -542,7 +575,7 @@ class ChooseMangaDialog(MangaNanaDialog):
 
     def _build_discovery_options(self):
         top = self._search_top_panel.layout()
-        self.options_button = QPushButton('Discovery options ▸')
+        self.options_button = QPushButton(tr('Discovery options ▸'))
         self.options_button.setCheckable(True)
         self.options_button.setObjectName('reviewOptions')
         self.options_button.setFixedHeight(26)
@@ -571,7 +604,7 @@ class ChooseMangaDialog(MangaNanaDialog):
             self.fidelity.settings_window.setVisible(checked)
             return
         self.discovery_options.setVisible(checked)
-        self.options_button.setText('Discovery options ▾' if checked else 'Discovery options ▸')
+        self.options_button.setText('Discovery options ▾' if checked else tr('Discovery options ▸'))
 
 
 
@@ -747,7 +780,7 @@ class ChooseMangaDialog(MangaNanaDialog):
 
     def _set_hero_stats(self, values):
         for label, value in zip(self.stat_labels, values):
-            label.setText(value)
+            label.setText('\n'.join(tr(part) for part in value.split('\n')))
 
     def _set_hero_provider(self, provider_id):
         self._hero_selected_provider = provider_id if provider_id in PROVIDER_PRESETS else None
@@ -796,7 +829,7 @@ class ChooseMangaDialog(MangaNanaDialog):
             if source and source.parse_manga_ref(url) is not None:
                 self._set_hero_provider(source.source_id)
         super().load_metadata(url_override, source_id, discovery_kind, prompt_disabled)
-        if hasattr(self, 'fidelity') and self.load_btn.text() == 'Loading...':
+        if hasattr(self, 'fidelity') and self._manga_request_id in self._manga_load_contexts:
             if discovery_kind == 'search' and getattr(self, '_immediate_info', None):
                 self.fidelity.begin(self._immediate_info)
             else:
@@ -811,6 +844,8 @@ class ChooseMangaDialog(MangaNanaDialog):
             self._refresh_hero()
             if not self.loaded_metadata:
                 self.fidelity.set_loading(False)
+            elif not self.language.currentData():
+                self.fidelity.sync_inventory()
 
     def _apply_volume_plan_data(self, data):
         if data.get('request_id') != self._volume_plan_request_id or data.get('language') != self.language.currentData():
@@ -845,7 +880,7 @@ class ChooseMangaDialog(MangaNanaDialog):
             self.native_title.hide()
             self.hero_facts.clear()
             self._set_hero_stats(('—\nVolumes found', '—\nChapters found', 'Waiting for inventory'))
-            if self.selected_title.text() == 'No manga selected':
+            if not self.loaded_metadata and not getattr(self, '_immediate_info', None):
                 self._set_hero_provider(None)
 
     def _clear_active_provider_selection(self, message='No manga selected'):
@@ -854,6 +889,8 @@ class ChooseMangaDialog(MangaNanaDialog):
         self._retry_result = None
         self._hero_requested_provider = None
         super()._clear_active_provider_selection(message)
+        from calibre_plugins.manganana.app.main import populate_download_languages
+        populate_download_languages(self.language)
         if hasattr(self, 'fidelity'):
             # Reset through the foreground owner so elision's full text, facts,
             # genre chips and selected-only controls agree with the controller.
@@ -871,7 +908,7 @@ class ChooseMangaDialog(MangaNanaDialog):
         header = self.select_all_btn.parentWidget().layout()
         self.select_all_btn.parentWidget().setFixedHeight(40)
         self.inventory_heading.setStyleSheet('font-size:20px;font-weight:600;color:#f1f7fa;')
-        self.range_button = QPushButton('Select Range')
+        self.range_button = QPushButton(tr('Select Range'))
         self.range_button.setAutoDefault(False)
         self.range_button.clicked.connect(self._choose_range)
         self.inventory_order = QComboBox()
@@ -884,19 +921,19 @@ class ChooseMangaDialog(MangaNanaDialog):
 
     def _choose_range(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle('Select numbered volume range')
+        dialog.setWindowTitle(tr('Select numbered volume range'))
         layout = QVBoxLayout(dialog)
-        note = QLabel('Selects existing numbered volumes only. Clears standalone selection.')
+        note = QLabel(tr('Selects existing numbered volumes only. Clears standalone selection.'))
         note.setWordWrap(True)
         layout.addWidget(note)
         first, last = QLineEdit(), QLineEdit()
-        first.setPlaceholderText('First volume')
-        last.setPlaceholderText('Last volume')
+        first.setPlaceholderText(tr('First volume'))
+        last.setPlaceholderText(tr('Last volume'))
         layout.addWidget(first)
         layout.addWidget(last)
         error = QLabel('')
         layout.addWidget(error)
-        apply = QPushButton('Select Range')
+        apply = QPushButton(tr('Select Range'))
         layout.addWidget(apply)
         def select():
             try:
@@ -982,16 +1019,16 @@ class ChooseMangaDialog(MangaNanaDialog):
                     row._chapter_range_field = ElidedField(row.membership)
                 row._chapter_range_field.set_text(caption)
                 row.membership.setVisible(bool(caption))
-                row.setToolTip(caption or 'View chapter information in Coverage details.')
+                row.setToolTip(caption or tr('View chapter information in Coverage details.'))
             elif data.get('kind') == 'chapter':
                 chapter=data.get('chapter') or {}
                 row.membership.show()
-                row.membership.setText('Volume '+str(chapter['volume']) if chapter.get('volume') is not None else '')
+                row.membership.setText(tr('Volume')+' '+str(chapter['volume']) if chapter.get('volume') is not None else '')
             else:
-                row.title.setText('Other chapters')
+                row.title.setText(tr('Other chapters'))
                 row.membership.show()
-                row.membership.setText('Available')
-                row.setToolTip('These chapters are available separately because their volume assignment is uncertain. They are not missing chapters.')
+                row.membership.setText(tr('Available'))
+                row.setToolTip(tr('These chapters are available separately because their volume assignment is uncertain. They are not missing chapters.'))
             # Provider badges remain accessible in provenance/tooltip; avoid
             # forcing a full-width provider pill into a narrow carousel tile.
             for child in row.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
@@ -1108,6 +1145,9 @@ class ChooseMangaDialog(MangaNanaDialog):
                 self.fidelity.set_loading(False)
             self._set_hero_provider(None)
         super()._set_workflow_mode(mode)
+        if not self.loaded_metadata:
+            from calibre_plugins.manganana.app.main import populate_download_languages
+            populate_download_languages(self.language)
         self._arrange_inventory()
         if mode in ('volume','chapter','import') and self.workflow_mode==mode:
             from calibre_plugins.manganana.app.main import prefs
