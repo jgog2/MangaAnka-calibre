@@ -99,7 +99,7 @@ class LocalizedDetails(QObject):
         controls = self.d.translation_controls
         key = hashlib.sha1((language + text).encode('utf-8')).hexdigest()
         if key in self.texts:
-            return self.texts[key] + '\n\n' + tr('Machine translation')
+            return self.texts[key] + '\n\n(' + tr('Machine translation') + ')'
         if setup.installed(controls.root, language) and key not in self.problems and (
                 self.worker is None or self.worker.key != key):
             self.stop()
