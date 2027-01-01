@@ -85,13 +85,19 @@ The mailbox beside Settings shows a blue dot when a bookmarked manga has new cha
 
 Save books as **CBZ, PDF or EPUB**, or as **AZW3 for Kindle (experimental)**. AZW3 output has not been checked on a physical Kindle, so [feedback is welcome](https://github.com/jgog2/MangaNana-calibre/issues).
 
+![MangaAnkā asking which language you read in: English, Español, Français or Deutsch](docs/readme/10-reading-language.png)
+
 The first time it opens, MangaAnkā asks what language you read in: **English, Español, Français or Deutsch**. Menus, titles, search and downloads follow that choice. Change it later under **Settings → Preferences**, where the menus can also use a different language. MangaDex has manga in all four languages; the other sources are mostly English.
 
 If a chapter list includes multiple languages, MangaAnkā excludes entries tagged with a different language. A small note shows chapter numbers listed only in other languages. Open **Coverage details** for the full list. Some numbers represent extras or alternate editions. A provider that sends only the requested language may give no indication of other versions.
 
 ### Offline translation (experimental)
 
-If you read in Spanish, French or German and a manga is only available in English, MangaAnkā offers to translate it. The first time downloads about 255 to 340 MB. After that it runs on your own computer, free and without an account. The preview shows the translated pages before you export. Expect mistakes: in testing, about one line in five was wrong or awkward. See [TRANSLATION.md](source/TRANSLATION.md).
+![MangaAnkā in German, offering to translate an English-only manga](docs/readme/11-translation-offer.png)
+
+If you read in Spanish, French or German and a manga is only available in English, MangaAnkā offers to translate it. The first time downloads about 255 to 340 MB. After that it runs on your own computer, free and without an account. The preview shows the translated pages before you export. Expect mistakes: in testing, about one line in five was wrong or awkward, and some text may run over the edge of its bubble. Sound effects stay in English. A volume usually takes 2 to 10 minutes, longer on older computers. See [TRANSLATION.md](source/TRANSLATION.md).
+
+![Manga pages translated into German in the live preview](docs/readme/12-translated-preview.png)
 
 Webtoons are hidden from search because their long scrolling pages do not fit an eReader. One opened from a link still downloads, but is not split into pages.
 

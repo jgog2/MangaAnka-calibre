@@ -23,11 +23,11 @@ def translator_root():
 
 def time_needed():
     """An honest wait: measured here when possible, otherwise a cautious guess."""
-    if Pace.seconds and abs(Pace.seconds - prefs['translation_page_seconds']) > .2:
-        prefs['translation_page_seconds'] = round(Pace.seconds, 2)
-    seconds = prefs['translation_page_seconds']
+    if Pace.seconds and abs(Pace.seconds - prefs['translation_seconds_per_page']) > .1:
+        prefs['translation_seconds_per_page'] = round(Pace.seconds, 2)
+    seconds = prefs['translation_seconds_per_page'] or Pace.guess
     if seconds:
-        return tr('A 200-page volume takes about {} on this computer.').format(duration(200 * seconds))
+        return tr('Translating a 200-page volume takes about {} on this computer.').format(duration(200 * seconds))
     return tr('A volume usually takes 2 to 10 minutes, longer on older computers.')
 
 

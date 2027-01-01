@@ -5706,6 +5706,11 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._show_translation_progress()
         if page < 0:
             return
+        if done >= total:
+            # Replace the progress notice even when another page is being viewed.
+            self._overview_dirty = True
+            self._schedule_processing_render(immediate=True)
+            return
         if self._detail_page:
             self._overview_dirty = True
             if page in self._detail_waiting:
@@ -10083,6 +10088,8 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         if self.workflow_mode == 'import':
             languages=sorted({r.get('language') or 'und' for r in rows if r.get('selected')})
             language_text=', '.join(languages) if languages else 'Unspecified language'
+        if self._translation_settings():
+            language_text = tr('Translated into {}').format(language_name(reader_language()))
         chapter_mode=bool(self.preview_data.get('chapter_mode'))
         standalone_selected=any(bool(r.get('selected')) and r.get('volume') is None for r in rows)
         if existing_count or replacement_count:

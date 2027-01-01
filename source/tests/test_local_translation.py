@@ -130,3 +130,24 @@ class TranslationTests(unittest.TestCase):
             with mock.patch.object(module.os,'cpu_count',return_value=cores), mock.patch.object(module,'_free_memory',return_value=memory):
                 self.assertEqual(expected,module.worker_count())
         self.assertGreaterEqual(module._free_memory(),0)
+
+    def test_speed_ignores_startup_and_previews_never_replace_a_download(self):
+        from unittest import mock
+        from calibre_plugins.manganana.books.imaging import local_translation as module
+        Pace=module.Pace
+        now=[0.]
+        with mock.patch.object(module.time,'monotonic',lambda:now[0]), mock.patch.object(Pace,'seconds',0.), mock.patch.object(Pace,'guess',0.):
+            clock=Pace(200)
+            now[0]=10.          # Starting up.
+            self.assertIsNone(clock.step(1))
+            for done in range(2,31):
+                now[0]+=.6
+                left=clock.step(done)
+            self.assertAlmostEqual(.6,Pace.seconds,2)
+            self.assertAlmostEqual(.6*170,left,1)
+            preview=Pace(12,preview=True)
+            for done in range(1,13):
+                now[0]+=2
+                preview.step(done)
+            self.assertAlmostEqual(.6,Pace.seconds,2)
+            self.assertAlmostEqual(2,Pace.guess,2)

@@ -178,17 +178,30 @@ def duration(seconds):
 
 class Pace:
     """Measured speed on this computer, for time left and the estimate beside the switch."""
-    seconds = 0.0
+    seconds = 0.0       # From a download, long enough to trust.
+    guess = 0.0         # From a preview; used only until there is something better.
+    ENOUGH = 20
 
-    def __init__(self, total):
-        self.total, self.started, self.done = total, time.monotonic(), 0
+    def __init__(self, total, preview=False):
+        self.total, self.preview = total, preview
+        self.started, self.first = time.monotonic(), None
 
     def step(self, done):
-        self.done = done
-        spent = time.monotonic() - self.started
-        if done >= 4:
-            Pace.seconds = spent / done
-        return spent / done * (self.total - done) if done >= 4 else None
+        """Seconds left, or None while it is too early to say. Starting up is not counted as speed."""
+        now = time.monotonic()
+        if done < 1:
+            return None
+        if self.first is None:
+            self.first = now, done
+        begun, before = self.first
+        if done - before < 3:
+            return None
+        each = (now - begun) / (done - before)
+        if self.preview:
+            Pace.guess = each
+        elif done >= self.ENOUGH:
+            Pace.seconds = each
+        return each * (self.total - done)
 
     def spent(self):
         return time.monotonic() - self.started
@@ -256,7 +269,7 @@ def translate_preview(records, settings, check, cache, ready, prefer=lambda: (),
                 except OSError:
                     state['first'] = None       # Being read; try again shortly.
         watch()
-        clock = Pace(len(waiting))
+        clock = Pace(len(waiting), preview=True)
         runner(settings, folder, watch, len(waiting), clock.step, page)
 
 

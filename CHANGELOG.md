@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0
 
 ### Added
 - Manga details in your language: MangaDex's own title and description when it has them, translated status and genres, and otherwise a machine-translated description once the translator is installed.

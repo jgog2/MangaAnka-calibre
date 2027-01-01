@@ -628,7 +628,7 @@ def spans_in(mask, center):
 
 
 SOFT = '\u00ad'          # Marks where a long word may be broken.
-JOINED = ('sch', 'ch', 'ck', 'ph', 'th', 'qu', 'gn', 'll', 'rr') + tuple(
+JOINED = ('schl', 'schm', 'schn', 'schr', 'schw', 'chl', 'chr', 'phr', 'thr', 'sch', 'ch', 'ck', 'ph', 'th', 'qu', 'gn', 'll', 'rr') + tuple(
     a + b for a in 'bcdfgpt' for b in 'lr' if a + b not in ('tl', 'dl'))
 VOWELS = 'aeiouyäöüáéíóúàâèêëîïôùûœ'
 

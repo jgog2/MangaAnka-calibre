@@ -59,6 +59,7 @@ class TextTests(unittest.TestCase):
         self.assertEqual('ER WIRD ZURÜCK-KOMMEN...',shown('ER WIRD ZURÜCKKOMMEN...')[0])
         self.assertEqual('VERANT-WORTLICH.',shown('VERANTWORTLICH.')[0])
         self.assertEqual([],shown('¡OLVÍDALO!'))
+        self.assertEqual('HERAUS-SCHRECKEN.',shown('HERAUSSCHRECKEN.')[0])
         self.assertEqual([],shown(''))
 
 
