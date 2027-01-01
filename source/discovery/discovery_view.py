@@ -12,6 +12,21 @@ from calibre_plugins.manganana.presentation.mangaanka_presentation import UI_ACC
 from calibre_plugins.manganana.common.i18n import tr
 
 
+def language_label(records):
+    """What a reader needs to know, and nothing at all for English readers."""
+    from calibre_plugins.manganana.app.settings.reader_language import language_name, reader_language, supported
+    reader = reader_language()
+    codes = {supported(code) for row in records for code in row.get('available_languages') or ()}
+    if reader == 'en' or not codes:
+        return ''
+    if reader in codes:
+        return tr('In {}').format(language_name(reader))
+    from calibre_plugins.manganana.books.imaging.translator_setup import supported as can_translate
+    if 'en' not in codes:
+        return ''
+    return tr('English, can be translated') if can_translate() else tr('English')
+
+
 class Node:
     def __init__(self,record=None,group=None,parent=None,row=0):
         self.record=record;self.group=group;self.parent=parent;self.row=row;self.children=[]
@@ -150,12 +165,8 @@ class DiscoveryDelegate(QStyledItemDelegate):
             painter.drawText(pill.adjusted(6,0,-6,0),Qt.AlignmentFlag.AlignVCenter,sub.elidedText(edition,Qt.TextElideMode.ElideRight,max(0,pill.width()-12)))
             detail_rect.setLeft(pill.right()+7)
         records = node.group.records if node.group else [row]
-        languages = sorted({code for r in records for code in r.get('available_languages') or ()})
-        preferred = self.view.dialog.reading_combo.currentData()
-        languages.sort(key=lambda code: code != preferred)
-        details = [code.upper() for code in languages[:4]]
-        if len(languages) > 4:
-            details.append('+' + str(len(languages) - 4))
+        label = language_label(records)
+        details = [label] if label else []
         if count is not None:
             details.append(str(count) + ' ' + tr('chapters'))
         if details:

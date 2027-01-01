@@ -82,6 +82,8 @@ PYTHON_FILES = (
     'discovery/enrichment_model.py',
     'discovery/enrichment_sources.py',
     'discovery/character_names.py',
+    'app/settings/reader_language.py',
+    'presentation/translation_offer.py',
     'discovery/localized_titles.py',
     'discovery/recent_searches_ui.py',
     'discovery/chapter_inbox_ui.py',

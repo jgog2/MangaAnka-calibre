@@ -38,7 +38,7 @@ def poll():
                 assert time.monotonic()-started<40,'Main startup timed out';return
             state['gui']=gui
             from calibre_plugins.manganana.app.settings.config import prefs
-            prefs['update_auto_check']=False;prefs['session_search']='';prefs['session_url']='';prefs['completion_sounds']=False
+            prefs['update_auto_check']=False;prefs['session_search']='';prefs['session_url']='';prefs['completion_sounds']=False;prefs['reader_language']='en'
             if os.environ.get('SOURCE_SMOKE_TRACE'):
                 import calibre_plugins.manganana.ui as action_module
                 def capture_error(parent,title,message,**details):

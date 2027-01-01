@@ -87,9 +87,10 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual('unknown', tr('unknown', 'fr'))
 
     def test_keep_provider_order_and_unknown_availability(self):
-        rows = [{'available_languages': ['en']}, {'id': 'unknown'},
-                {'available_languages': ['en', 'fr']}, {'available_languages': ['fr']}]
-        self.assertEqual([rows[2], rows[3], rows[1]], filter_languages(rows, 'fr', False))
-        self.assertEqual([rows[2], rows[3], rows[1], rows[0]], filter_languages(rows, 'fr', True))
-        self.assertEqual([], filter_languages(rows[:1], 'de', False))
+        rows = [{'available_languages': ['en'], 'match_tier': 5}, {'id': 'unknown', 'match_tier': 2},
+                {'available_languages': ['en', 'es-la'], 'match_tier': 5}, {'available_languages': ['pt-br'], 'match_tier': 5},
+                {'available_languages': ['es'], 'match_tier': 2}]
+        # Relevance first; the reader's language wins only between equal matches.
+        self.assertEqual([rows[2], rows[0], rows[4], rows[1]], filter_languages(rows, 'es'))
+        self.assertEqual([rows[0], rows[2], rows[1]], filter_languages(rows, 'en'))
         self.assertEqual(['en'], rows[0]['available_languages'])

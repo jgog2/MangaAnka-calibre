@@ -310,32 +310,8 @@ QPushButton#tertiaryAction {font-size:12px;}
                 line=options.takeAt(i).layout();line.setParent(None)
                 line.removeWidget(d.url);line.removeWidget(d.load_btn);line.deleteLater()
                 self.discovery_fields.addWidget(d.url,1,0);self.discovery_fields.addWidget(d.load_btn,1,1)
-        from calibre_plugins.manganana.app.main import (
-            CappedComboBox, LANGUAGE_LABELS, prefs, reading_language)
-        # The search preference survives title changes. The second selector is
-        # scoped to the current listing and can never change the preference.
-        d.reading_combo = CappedComboBox(max_popup_rows=12)
-        d.reading_combo.setAccessibleName(tr('Reading language'))
-        for code, label in LANGUAGE_LABELS.items():
-            d.reading_combo.addItem(tr(label), code)
-        d.reading_combo.setCurrentIndex(d.reading_combo.findData(reading_language()))
-        d.show_other_languages = QCheckBox(tr('Show all'))
-        d.show_other_languages.setToolTip(tr('Include listings in other languages. Downloads still require a language choice.'))
-        d.show_other_languages.setChecked(bool(prefs['show_other_languages']))
-        selectors = QGridLayout()
-        selectors.setColumnStretch(1, 1)
-        for index, (caption, combo) in enumerate((
-                ('Reading language', d.reading_combo), ('This title', d.language))):
-            label = QLabel(tr(caption))
-            label.setBuddy(combo)
-            combo.setAccessibleName(label.text())
-            combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            combo.setMinimumWidth(90)
-            selectors.addWidget(label, index, 0)
-            selectors.addWidget(combo, index, 1, 1, 1 + index)
-        selectors.addWidget(d.show_other_languages, 0, 2)
-        column.addLayout(selectors)
-        d.language.show()
+        # Holds the language the chosen manga downloads in. It follows the reader's one choice.
+        d.language.hide(); d.language.setParent(self.parking)
         self.prefer_row = QHBoxLayout();self.prefer_row.setSpacing(8)
         self.prefer_label = QLabel(tr('Prefer Colored'));self.prefer_row.addWidget(self.prefer_label)
         self.color_switch = BoundSwitch(d.prefer_colored,name='Prefer Colored');self.prefer_row.addWidget(self.color_switch)
@@ -464,8 +440,6 @@ QPushButton#tertiaryAction {font-size:12px;}
         for button,text in ((d.portrait_btn,'Single Pages'),(d.landscape_btn,'Paired Pages')):
             button.setText(text);button.setIcon(QIcon());button.setMinimumSize(0,0);button.setMaximumHeight(30)
         row('Reading & Layout','Page display',[(d.portrait_btn,1),(d.landscape_btn,1)])
-        d.strip_btn.setMaximumHeight(30)
-        row('Reading & Layout', 'Webtoon', [(d.strip_btn, 1)])
         d.reading_direction_label=row('Reading & Layout','Reading direction',[(d.reading_direction,1)])
         def preset(section,combo,save,menu):
             more=QToolButton();more.setText('…');more.setAccessibleName(section+' preset actions')

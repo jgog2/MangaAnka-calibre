@@ -926,11 +926,11 @@ class InventorySnapshotSafetyTests(unittest.TestCase):
         self.assertIsNone(result.primary)
         self.assertIn('provider unavailable', result.inventories[0].error)
         self.assertIsNone(self.cache.get_inventory_snapshot(self.key()))
-        self.assertEqual(2, len(self.source.transport))  # Existing en -> ja fallback.
+        self.assertEqual(1, len(self.source.transport))
         self.source.fail = False
         self.source.recover()
         self.assertEqual(20, self.resolve().primary.chapter_count)
-        self.assertEqual(3, len(self.source.transport))
+        self.assertEqual(2, len(self.source.transport))
 
     def test_cold_failure_returns_concurrent_complete_instead_of_overwriting_it(self):
         previous = self.resolve().primary

@@ -94,23 +94,11 @@ def _reported_languages(source, candidate, metadata):
 
 
 def _language_order(registry, candidates, metadata_rows, preferred_language):
-    languages = []
-    for candidate, metadata in zip(candidates, metadata_rows):
-        source = registry.get(candidate.get('source_id'))
-        reported = _reported_languages(source, candidate, metadata)
-        for language in reported or ():
-            language = str(language or '').strip()
-            if language and language not in languages:
-                languages.append(language)
     preferred = str(preferred_language or 'en')
-    # Respect the explicit preference across every equivalent provider first.
-    # If unavailable, Japanese is the conservative original-language fallback,
-    # but only when a provider actually reported it.
-    fallback = []
-    if 'ja' in languages and preferred != 'ja':
-        fallback.append('ja')
-    fallback.extend(language for language in languages if language not in (preferred, 'ja'))
-    return tuple([preferred] + fallback)
+    # The reader's language, then English when a source has it, which can be translated.
+    english = any('en' in (_reported_languages(registry.get(candidate.get('source_id')), candidate, metadata) or ())
+                  for candidate, metadata in zip(candidates, metadata_rows))
+    return tuple(dict.fromkeys((preferred, 'en') if english else (preferred,)))
 
 
 def _choose_primary(inventories, workflow, special_records=()):

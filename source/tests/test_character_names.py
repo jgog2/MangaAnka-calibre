@@ -40,13 +40,14 @@ class LookupTests(unittest.TestCase):
                      dict(id=3, format='MANGA', title=dict(romaji='Death Note: Special'), synonyms=[])]
             return dict(data=dict(Page=dict(media=media))), {}
         first = sent['variables']['page'] == 1
-        nodes = ([dict(name=dict(first='Light', last='Yagami', full='Light Yagami')), dict(name=dict(first='L', last='Lawliet'))]
-                 if first else [dict(name=dict(full='Ryuk')), dict(name=dict(first='Narrator')), dict(name=dict(first='夜神')), None])
-        return dict(data=dict(Media=dict(title=dict(english='Death Note'), characters=dict(pageInfo=dict(hasNextPage=first), nodes=nodes)))), {}
+        edges = ([dict(role='MAIN', node=dict(name=row)) for row in (dict(first='Light', last='Yagami', full='Light Yagami'), dict(first='L', last='Lawliet'))]
+                 if first else [dict(role='SUPPORTING', node=dict(name=dict(full='Ryuk'))), None, *(
+                     dict(role='BACKGROUND', node=dict(name=dict(first=name))) for name in ('Narrator', '夜神', 'Light no Haha', 'Zoku 3', 'Gross'))])
+        return dict(data=dict(Media=dict(title=dict(english='Death Note'), characters=dict(pageInfo=dict(hasNextPage=first), edges=edges)))), {}
 
     def test_exact_series_and_separate_names(self):
         found = lookup.find_names(('Death Note',), None, lambda: None, self.request)
-        self.assertEqual(('Death Note', ('Light', 'Yagami', 'L', 'Lawliet', 'Ryuk')), found)
+        self.assertEqual(('Death Note', ('Light', 'Yagami', 'L', 'Lawliet', 'Ryuk'), ('Gross',)), found)
         self.assertEqual([dict(search='Death Note'), dict(id=2, page=1), dict(id=2, page=2)], self.calls)
 
     def test_known_id_skips_search_and_unknown_title_is_not_guessed(self):
@@ -63,7 +64,7 @@ class LookupTests(unittest.TestCase):
 
 class LockTests(unittest.TestCase):
     def setUp(self):
-        space = engine_parts('Names', 'fold', 'distance')
+        space = self.space = engine_parts('Names', 'fold', 'distance')
         self.make = lambda *names: space['Names'](names, Words())
 
     def locked(self, text, *names):
@@ -76,9 +77,14 @@ class LockTests(unittest.TestCase):
                                ('RYUK WILL COME', []), ('WILL, WAKE UP!', ['Will'])):
             self.assertEqual(expected, self.locked(text, 'Light', 'Guts', 'Hope', 'Will'), text)
 
+    def test_background_names_do_not_protect_ordinary_words(self):
+        keeper = self.space['Names'](('Guts',), Words(), ('Light', 'Rickert'))
+        self.assertEqual(['Rickert'], [keeper.show(mark) for mark in keeper.inside(keeper.lock('LIGHT, WAKE RICKERT!'))])
+
     def test_spelling_variants_and_misread_letters(self):
         self.assertEqual(['Sosuke'], self.locked('SOSUKE IS HERE', 'Sousuke'))
-        self.assertEqual(['Griffith'], self.locked('ASK GRIITH', 'Griffith'))
+        # The page's own spelling is protected, never replaced.
+        self.assertEqual(['Griith'], self.locked('ASK GRIITH', 'Griffith'))
         self.assertEqual([], self.locked('SOMETHING ELSE', 'Griffith'))
         self.assertEqual(['Soul Society'], self.locked('THE SOUL SOCIETY', 'Soul Society', 'Soul'))
         self.assertEqual([], self.locked("IT'S HIM", 'S'))

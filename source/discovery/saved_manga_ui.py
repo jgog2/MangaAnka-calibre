@@ -90,16 +90,23 @@ class HeroTitleRow(QWidget):
         return False
 
 
-def filter_languages(records, preferred, show_all):
-    def priority(record):
-        languages = record.get('available_languages')
-        if languages is None:
-            return 1
-        return 0 if preferred in languages else 2
+def filter_languages(records, reader):
+    """Keep what can be read: the reader's language, English to translate, or not reported.
 
-    if show_all:
-        return sorted(records, key=priority)
-    return sorted((r for r in records if priority(r) < 2), key=priority)
+    Equally good title matches list the reader's language first.
+    """
+    from calibre_plugins.manganana.app.settings.reader_language import supported
+
+    def priority(record):
+        reported = record.get('available_languages')
+        if reported is None:
+            return 1
+        codes = {supported(code) for code in reported}
+        return 0 if reader in codes else 1 if 'en' in codes else None
+
+    kept = [(row, priority(row)) for row in records]
+    kept = [(row, rank) for row, rank in kept if rank is not None]
+    return [row for row, rank in sorted(kept, key=lambda item: (-int(item[0].get('match_tier') or 0), item[1]))]
 
 
 class SavedManga(QObject):
@@ -223,15 +230,15 @@ class SavedManga(QObject):
         rows = list(self.store.records.values()) if self.showing else self.search_records
         # Filter before grouping so each visible group has a usable listing.
         # Preserve unknown availability and never hide the user's bookmarks.
-        if not self.showing and hasattr(d, 'reading_combo'):
-            code = d.reading_combo.currentData()
-            rows = filter_languages(rows, code, d.show_other_languages.isChecked())
+        if not self.showing:
+            from calibre_plugins.manganana.app.settings.reader_language import reader_language
+            rows = filter_languages(rows, reader_language())
         d.discovery_view.set_records(rows)
         d.search_results_label.setText('Saved Manga' if self.showing else tr('Search Results'))
         d.show_more_btn.setVisible(not self.showing and any(d._search_has_more.values()))
         message = self.store.warning if self.showing else ''
         if not self.showing and self.search_records and not rows:
-            message = tr('No matches on this page. Try Show all or load more results.')
+            message = tr('Nothing in your language here. Try another title or show more results.')
         if self.showing and not rows:
             message = message or 'No bookmarked manga. Select a provider listing and use the heart beside its title.'
         self.message.setText(tr(message))

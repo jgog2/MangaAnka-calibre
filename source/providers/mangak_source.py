@@ -197,7 +197,11 @@ class MangaKSource(SourceAdapter):
             if not item.get('id') or not item.get('name'):
                 continue
             title = item['name']
-            rows.append({'id': str(item['id']), 'url': self._public_url(item.get('url')),
+            try:
+                url = self._public_url(item.get('url'))
+            except ValueError:
+                continue        # One unusual link must not hide every other result.
+            rows.append({'id': str(item['id']), 'url': url,
                          'title': title, 'full_title': title, 'author': '',
                          'alternate_titles': [a['name'] for a in item.get('alt_names') or [] if a.get('name')],
                          'year': None, 'available_languages': ['en'], 'adult': item.get('is_adult'),

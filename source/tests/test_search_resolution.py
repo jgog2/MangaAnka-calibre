@@ -92,22 +92,18 @@ class SearchResolutionTests(unittest.TestCase):
         self.assertTrue(resolution.usable)
         self.assertEqual(('mangadex',), resolution.expected_source_ids)
 
-    def test_language_fallback_uses_an_actual_reported_language(self):
-        dex = FakeSource('mangadex', ('ja',), {'ja': chapters('dex', 1, 3)})
-        resolution = resolve_search_group(SourceRegistry((dex,)), (candidate('mangadex'),), 'en', 'chapter')
-        self.assertTrue(resolution.usable)
-        self.assertTrue(resolution.language_fallback)
-        self.assertEqual('ja', resolution.language)
-
-    def test_japanese_fallback_precedes_other_reported_languages(self):
+    def test_only_english_replaces_a_missing_reading_language(self):
         dex = FakeSource('mangadex', ('es',), {'es': chapters('dex', 1, 8)})
         pill = FakeSource('mangapill', ('ja',), {'ja': chapters('pill', 1, 3)})
         resolution = resolve_search_group(
             SourceRegistry((dex, pill)), (candidate('mangadex'), candidate('mangapill')),
             'en', 'chapter',
         )
-        self.assertTrue(resolution.usable)
-        self.assertEqual('ja', resolution.language)
+        self.assertFalse(resolution.usable)
+        pill = FakeSource('mangapill', ('en',), {'en': chapters('pill', 1, 3)})
+        resolution = resolve_search_group(
+            SourceRegistry((dex, pill)), (candidate('mangadex'), candidate('mangapill')), 'fr', 'chapter')
+        self.assertEqual('en', resolution.language)
         self.assertEqual(('mangapill',), resolution.expected_source_ids)
 
     def test_chapter_native_inventory_qualifies_for_volume_projection(self):

@@ -172,6 +172,9 @@ class PipelineTests(unittest.TestCase):
         c._user_processing_presets=()
         c._processing_worker=None; c._processing_pending=False; c._processing_timer=Timer()
         c._detail_viewer=None; c._detail_page=None; c._processed_page_count=0
+        c._translation_worker=None; c._detail_waiting=()
+        c.translation_controls=SimpleNamespace(ready=lambda:False)
+        c._show_translation_progress=lambda:None; c._translation_settings=lambda:None
         c._screen_emulation_id=NONE_PROFILE_ID
         c._overview_images={}; c._overview_dimensions={}; c._overview_dirty=False
         c._closing=False; c._live_preview_stale=False

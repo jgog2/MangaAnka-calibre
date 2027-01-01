@@ -117,6 +117,9 @@ class MangaNanaAction(InterfaceAction):
                 d.show(); d.raise_(); d.activateWindow()
                 return
             from calibre_plugins.manganana.presentation.choose_manga_ui import ChooseMangaDialog
+            from calibre_plugins.manganana.app.settings import reader_language
+            if reader_language.needs_question():
+                reader_language.ask(self.gui)
             d = ChooseMangaDialog(self.gui, self.qaction.icon())
             # A native independent top-level avoids parent-on-top behavior.
             # Python ownership belongs to this action until finished/worker drain.

@@ -12,7 +12,7 @@ SEARCH = 'query ($search: String!) { Page(perPage: 10) { media(search: $search, 
 CHARACTERS = '''query ($id: Int!, $page: Int!) {
   Media(id: $id, type: MANGA) { title { english romaji }
     characters(page: $page, perPage: 25, sort: [ROLE, RELEVANCE]) {
-      pageInfo { hasNextPage } nodes { name { first last full } } } }
+      pageInfo { hasNextPage } edges { role node { name { first last full } } } } }
 }'''
 VOLUME = re.compile(r'[\s,:–(\[-]*\b(?:v|vol|volume|ch|chapter|tome|band|tomo)s?\.?\s*\d.*$|\s*#\s*\d.*$|\s*[(\[].*$', re.I)
 GENERIC = {'narrator', 'the narrator', 'narration', 'unknown'}
@@ -53,15 +53,17 @@ def find_series(titles, check, request=_request_json):
 def usable(name):
     name = ' '.join(str(name or '').replace(',', ' ').split())
     latin = re.fullmatch(r"[A-Za-zÀ-ž0-9 .'’\-]{1,40}", name) and re.search('[A-Za-z]', name)
-    return name if latin and name.casefold() not in GENERIC and name.casefold() not in ('a', 'i') else ''
+    # "Conny no Haha" and "Zoku 3" describe unnamed people and never appear in dialogue.
+    described = re.search(r'\d|\b(?:no|of|the|to|and)\b', name)
+    return name if latin and not described and name.casefold() not in GENERIC and name.casefold() not in ('a', 'i') else ''
 
 
 def find_names(titles, series_id, check, request=_request_json):
-    """(series title, names), or None when the series is not recognized."""
+    """(series title, names, background names), or None when the series is not recognized."""
     series_id = series_id or find_series(titles, check, request)
     if not series_id:
         return None
-    label, names = titles[0] if titles else '', {}
+    label, names, minor = titles[0] if titles else '', {}, {}
     for page in range(1, MAX_PAGES + 1):
         check()
         try:
@@ -73,13 +75,14 @@ def find_names(titles, series_id, check, request=_request_json):
         title = media.get('title') or {}
         label = title.get('english') or title.get('romaji') or label
         people = media.get('characters') or {}
-        for person in people.get('nodes') or ():
-            name = (person or {}).get('name') or {}
+        for person in people.get('edges') or ():
+            name = ((person or {}).get('node') or {}).get('name') or {}
+            kept = names if (person or {}).get('role') in ('MAIN', 'SUPPORTING') else minor
             # First and last names are used separately in dialogue.
             for part in ((name.get('first'), name.get('last')) if name.get('first') else (name.get('full'),)):
                 part = usable(part)
                 if part:
-                    names.setdefault(part.casefold(), part)
+                    kept.setdefault(part.casefold(), part)
         if not (people.get('pageInfo') or {}).get('hasNextPage'):
             break
-    return label, tuple(names.values())
+    return label, tuple(names.values()), tuple(name for key, name in minor.items() if key not in names)

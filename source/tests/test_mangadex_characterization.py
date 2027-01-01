@@ -121,7 +121,7 @@ class MangaDexSourceBoundaryTests(unittest.TestCase):
         self.assertEqual(metadata["uuid"], MANGA_ID)
         self.assertEqual(metadata["title"], "原題")
         self.assertEqual(metadata["author"], "Author Name")
-        self.assertEqual(metadata["available_languages"], ["en", "fr", "es-la"])
+        self.assertEqual(metadata["available_languages"], ["en", "fr", "es"])
 
     def test_adapter_preserves_invalid_reference_error(self):
         source = MangaDexSource(lambda _url, **_kwargs: None)
@@ -212,7 +212,7 @@ class MetadataCharacterizationTests(unittest.TestCase):
         self.assertEqual(metadata["title"], "原題")
         self.assertEqual(metadata["author"], "Author Name")
         self.assertEqual(metadata["alternate_titles"], ["English Title", "Titre français", "Alternate English Title"])
-        self.assertEqual(metadata["available_languages"], ["en", "fr", "es-la"])
+        self.assertEqual(metadata["available_languages"], ["en", "fr", "es"])
         self.assertEqual(metadata["original_language"], "ja")
         self.assertEqual(
             metadata["main_cover_url"],

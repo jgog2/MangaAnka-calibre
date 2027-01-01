@@ -76,6 +76,15 @@ def _linked_external_ids(attrs):
     return result
 
 
+def reported_languages(attrs):
+    """MangaDex splits Spanish by region; MangaAnka offers one Spanish."""
+    codes = [str(code) for code in (attrs or {}).get('availableTranslatedLanguages') or () if code]
+    return list(dict.fromkeys('es' if code == 'es-la' else code for code in codes))
+
+
+_SPANISH = {}       # Manga id -> (variant, time)
+
+
 def cover_metadata_rank(record):
     """Fixed Japanese catalog-locale preference; stable metadata tie-breaks.
 
@@ -193,7 +202,7 @@ class MangaDexSource(SourceAdapter):
             'alternate_titles': [row.get('title') for row in titles if str(row.get('title') or '').casefold() != selected_title.casefold()],
             'year': attrs.get('year'),
             'external_ids': _linked_external_ids(attrs),
-            'available_languages': [str(x) for x in (attrs.get('availableTranslatedLanguages') or []) if x],
+            'available_languages': reported_languages(attrs),
             'original_language': attrs.get('originalLanguage') or '',
             'main_cover_url': f'https://uploads.mangadex.org/covers/{manga_id}/{cover_filename}' if cover_filename else '',
         }
@@ -253,15 +262,35 @@ class MangaDexSource(SourceAdapter):
                     if rel.get('type')=='author' and not author: author=(rel.get('attributes') or {}).get('name') or ''
                     elif rel.get('type')=='cover_art' and not cover: cover=(rel.get('attributes') or {}).get('fileName') or ''
                 alternate_titles=[row.get('title') for row in titles if str(row.get('title') or '').casefold() != display.casefold()]
-                rows.append({'score':self._score(query,display,full_title,preferred in (attrs.get('availableTranslatedLanguages') or [])), 'title':display,'full_title':full_title,'alternate_titles':alternate_titles,'structured_titles':titles,'author':author,'year':attrs.get('year'),'external_ids':_linked_external_ids(attrs),'available_languages':[str(x) for x in (attrs.get('availableTranslatedLanguages') or []) if x],'adult':attrs.get('contentRating') in ('erotica','pornographic'),'id':manga_id,'url':f'https://mangadex.org/title/{manga_id}','cover_url':f'https://uploads.mangadex.org/covers/{manga_id}/{cover}' if manga_id and cover else '','badge':badge})
+                rows.append({'score':self._score(query,display,full_title,preferred in reported_languages(attrs)), 'title':display,'full_title':full_title,'alternate_titles':alternate_titles,'structured_titles':titles,'author':author,'year':attrs.get('year'),'external_ids':_linked_external_ids(attrs),'available_languages':reported_languages(attrs),'adult':attrs.get('contentRating') in ('erotica','pornographic'),'id':manga_id,'url':f'https://mangadex.org/title/{manga_id}','cover_url':f'https://uploads.mangadex.org/covers/{manga_id}/{cover}' if manga_id and cover else '','badge':badge})
                 if len(rows)>=limit: break
             api_offset += processed; scanned += processed
             exhausted=bool((api_total and api_offset>=api_total) or (processed>=len(fetched) and len(fetched)<batch_size))
         rows.sort(key=lambda row:row['score'], reverse=True)
         return {'query':query,'offset':int(offset),'next_offset':api_offset,'limit':int(limit),'total':api_total,'rows':rows,'fetched_count':scanned,'filtered_doujinshi':filtered_doujinshi,'filtered_empty':filtered_empty,'has_more':bool(api_total and api_offset<api_total and not exhausted)}
 
+    def _variant(self, manga_id, language):
+        """Use the Spanish version with more chapters, without mixing the two."""
+        if language != 'es':
+            return language
+        known = _SPANISH.get(manga_id)
+        if known and time.time() - known[1] < 900:
+            return known[0]
+        counts = {}
+        for code in ('es', 'es-la'):
+            params = urllib.parse.urlencode([('translatedLanguage[]', code), ('includeUnavailable', '0')])
+            data = self._api_json(f'https://api.mangadex.org/manga/{manga_id}/aggregate?{params}', timeout=35)
+            counts[code] = sum(len(list(_iter_aggregate_nodes(volume.get('chapters') or {})))
+                               for _key, volume in _iter_aggregate_nodes(data.get('volumes') or {}))
+        variant = 'es-la' if counts['es-la'] > counts['es'] else 'es'
+        if len(_SPANISH) > 200:
+            _SPANISH.clear()
+        _SPANISH[manga_id] = variant, time.time()
+        return variant
+
     @SourceAdapter.capture_chapter_inventory
     def get_chapters(self, value, language, start_volume=None, end_volume=None):
+        language = self._variant(self._require_id(value), language)
         language_filter = ChapterLanguageFilter(language, prefiltered=True)
         manga_id=self._require_id(value); entries=[]; seen_ids=set(); seen_logical=set(); offset=0; limit=500
         while True:
@@ -292,7 +321,8 @@ class MangaDexSource(SourceAdapter):
         return language_filter.finish(entries)
 
     def _aggregate_plan(self, value, language, start_volume=None, end_volume=None):
-        manga_id=self._require_id(value); params=[('translatedLanguage[]',language),('includeUnavailable','0')]
+        manga_id=self._require_id(value); language=self._variant(manga_id,language)
+        params=[('translatedLanguage[]',language),('includeUnavailable','0')]
         data=self._api_json(f'https://api.mangadex.org/manga/{manga_id}/aggregate?{urllib.parse.urlencode(params)}', timeout=35)
         volumes={}; bonus=0
         for key, volume_data in _iter_aggregate_nodes(data.get('volumes') or {}):

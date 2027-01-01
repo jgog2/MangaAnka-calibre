@@ -49,10 +49,14 @@ def execute_language_flow(available, requested='', preference='en'):
                'requested_language':requested,'prefs':{'language':preference},
                'provider_description':'','pending':{},
                'MAJOR_MANGA_LANGUAGES':(('English','en'),('Spanish','es')),
+               'supported':supported, 'reader_language':lambda:preference,
                'language_label':lambda code:code, 'tr':lambda text:text}
     exec(compile(ast.Module(body=[populate],type_ignores=[]),'app/main.py','exec'),namespace)
     exec(compile(ast.Module(body=statements,type_ignores=[]),'app/main.py','exec'),namespace)
     return dialog
+
+
+from calibre_plugins.manganana.app.settings.reader_language import supported
 
 
 class ReferenceLanguageOrderTests(unittest.TestCase):

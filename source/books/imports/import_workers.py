@@ -185,7 +185,8 @@ class LocalBookWorker(LocalWorker):
                         with Image.open(BytesIO(blob)) as cover:
                             cover_path = str(directory / 'metadata-cover.png'); cover.save(cover_path)
                     from calibre_plugins.manganana.books.imaging.local_translation import translate_records
-                    records, _ = translate_records(records, getattr(self,'translation',None), self.check, self.log.emit)
+                    records, _ = translate_records(records, getattr(self,'translation',None), self.check, self.log.emit,
+                                                   cache=getattr(self,'translation_cache',None))
                     # All records, including the metadata cover page, stay in this sequence.
                     jobs, _stats = output_page_jobs(records, self.layout, self.direction, self.check, self.log.emit)
                     xml = comicinfo_for_import(book, row, len(jobs), self.layout != 'original_pages')

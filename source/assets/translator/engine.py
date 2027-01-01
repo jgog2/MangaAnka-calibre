@@ -266,8 +266,10 @@ class Names:
     # A verb or ordinary word precedes these at the start of a sentence: "Hope you…"
     AFTER = frozenset('i you we they he she it the a an my your his her our their this that no one everyone'.split())
 
-    def __init__(self, names, words):
+    def __init__(self, names, words, minor=()):
         self.words, self.table, self.phrases, self.single = words, [], {}, {}
+        # A background character called Gross must not keep the word "gross" in English.
+        names = [*names, *(name for name in minor if not all(words.known(part) for part in name.split()))]
         for name in names:
             parts = [fold(part) for part in re.findall(r'[^\W\d_]+', name)]
             if parts and parts not in (['a'], ['i']):
@@ -303,14 +305,14 @@ class Names:
         return previous in self.BEFORE or (starts and following in self.AFTER)
 
     def close(self, word):
-        """The name a misread word most likely was, such as Griith for Griffith."""
+        """Protect a word that is almost a known name, such as a variant or misread spelling."""
         if len(word) < 5 or self.words.known(word):
             return None
         key = fold(word)
         found = sorted((distance(key, name), name) for name in self.single
                        if len(name) >= 5 and name[0] == key[0] and abs(len(name) - len(key)) < 3)
         if found and found[0][0] <= (2 if len(found[0][1]) > 7 else 1) and (len(found) < 2 or found[1][0] > found[0][0]):
-            return self.single[found[0][1]]
+            return word.title() if word.isupper() else word     # Keep the page's own spelling.
 
     def lock(self, text):
         if not self.phrases:
@@ -731,11 +733,11 @@ def erase_on_art(pixels, gray, block):
         pixels[area] = cv2.inpaint(pixels[area], mask, 3, cv2.INPAINT_TELEA)
 
 
-def translate_page(image, reader, words, tokenizer, model, font_path, names=(), target=''):
+def translate_page(image, reader, words, tokenizer, model, font_path, names=(), target='', minor=()):
     pixels = np.array(image.convert('RGB'))
     gray = cv2.cvtColor(pixels, cv2.COLOR_RGB2GRAY)
     borders = panel_lines(gray)
-    names = Names(names, words)
+    names = Names(names, words, minor)
     lines = [line for line in read_lines(reader, cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR)) if line[1] and line[2] > .5]
     found = []
     for block in group(lines):
@@ -822,14 +824,18 @@ def run(target, options):
     reader = Reader(ROOT / 'detect.onnx', ROOT / 'read.onnx')
     words = Words(ROOT / 'words.txt')
     names = tuple(options.get('names') or ())
-    font_path = options.get('font') or str(ROOT / 'lettering.ttf')
-    try:
-        ImageFont.truetype(font_path, 20)
-    except OSError:
-        font_path = str(ROOT / 'lettering.ttf')
-    for path in sorted(Path.cwd().glob('*.input')):
+    font_path = str(ROOT / 'lettering.ttf')
+    waiting = sorted(Path.cwd().glob('*.input'))
+    while waiting:
+        # The page open in the preview goes first.
+        try:
+            first = Path('first.txt').read_text('ascii').split()
+        except OSError:
+            first = []
+        path = next((item for item in waiting if item.stem in first), waiting[0])
+        waiting.remove(path)
         with Image.open(path) as image:
-            result, count, missed = translate_page(image, reader, words, tokenizer, model, font_path, names, target)
+            result, count, missed = translate_page(image, reader, words, tokenizer, model, font_path, names, target, tuple(options.get('minor') or ()))
         if count:
             result.save(path.with_suffix('.png'), compress_level=2)
         print(json.dumps([path.stem, count, missed]), flush=True)

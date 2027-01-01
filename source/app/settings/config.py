@@ -7,7 +7,7 @@ prefs.defaults['cover_mode'] = 'keep'
 prefs.defaults['zero_pad'] = True
 prefs.defaults['language'] = 'en'
 prefs.defaults['reading_language'] = ''
-prefs.defaults['show_other_languages'] = False
+prefs.defaults['reader_language'] = ''     # Empty until the first-launch question is answered.
 
 prefs.defaults['show_completion_summary'] = True
 prefs.defaults['completion_sounds'] = True
@@ -19,8 +19,6 @@ prefs.defaults['ui_language'] = 'system'
 prefs.defaults['duplicate_policy'] = 'skip'
 
 prefs.defaults['page_layout'] = 'original_pages'
-prefs.defaults['translation_series_names'] = {}     # Series key -> {names, source}
-prefs.defaults['translation_font'] = ''
 prefs.defaults['reading_direction'] = 'rtl'
 
 prefs.defaults['kobo_safe_area_border'] = False

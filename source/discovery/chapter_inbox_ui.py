@@ -287,7 +287,8 @@ class ChapterInbox(QObject):
     def language_for(self, key, row, source):
         from calibre_plugins.manganana.app.main import reading_language
         fixed = getattr(source, 'content_languages', ())
-        chosen = self.tracker.language(key, reading_language())
+        from calibre_plugins.manganana.app.settings.reader_language import supported
+        chosen = supported(self.tracker.language(key, reading_language())) or reading_language()
         return fixed[0] if fixed and chosen not in fixed else chosen
 
     def jobs(self, force):

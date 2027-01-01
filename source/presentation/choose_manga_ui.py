@@ -101,11 +101,10 @@ class ChooseMangaDialog(MangaNanaDialog):
         return icon
 
     def __init__(self,gui,icon):
-        from calibre_plugins.manganana.app.main import prefs, reading_language
+        from calibre_plugins.manganana.app.main import prefs
+        from calibre_plugins.manganana.app.settings.reader_language import interface_choice
         from calibre_plugins.manganana.common.i18n import configure, localize_controls
-        configure(prefs['ui_language'])
-        if not prefs.get('reading_language', ''):
-            prefs['reading_language'] = reading_language()
+        configure(interface_choice())
         super().__init__(gui,icon)
         mode=prefs.get('acquisition_mode','volume')
         self._set_workflow_mode(mode if mode in ('volume','chapter','import') else 'volume')
@@ -157,32 +156,45 @@ class ChooseMangaDialog(MangaNanaDialog):
         self.nonmodal_session=NonModalSession(self)
         localize_controls(self)
         localize_controls(self.fidelity.settings_window)
-        self.reading_combo.currentIndexChanged.connect(self._reading_changed)
-        self.show_other_languages.toggled.connect(self._show_other_changed)
 
-    def _show_other_changed(self, checked):
-        from calibre_plugins.manganana.app.main import prefs
-        prefs['show_other_languages'] = checked
+    def _reader_language_changed(self):
+        """A new choice in Settings applies to what is already on screen."""
         self.saved_manga.refresh()
+        self._search_cache.clear()
+        if self._search_query and self.workflow_mode in ('volume', 'chapter') and self.workflow_state.stage == 'choose_manga':
+            self._clear_active_provider_selection()
+            self.search_mangadex(True)
+        elif self.loaded_metadata:
+            self._download_language_changed()
+        self._offer_translation()
 
-    def _reading_changed(self, *_):
-        from calibre_plugins.manganana.app.main import prefs, populate_download_languages
-        code = self.reading_combo.currentData()
-        if not code or self._closing:
+    def _offer_reopen(self):
+        """Menus are built once, so open a fresh window unless something is running."""
+        if self._download_in_progress or self.workflow_state.stage != 'choose_manga':
+            super()._offer_reopen()
             return
-        prefs['reading_language'] = code
-        self.saved_manga.refresh()
-        if self.loaded_metadata and self.workflow_mode != 'import' and self._manga_request_id not in self._manga_load_contexts:
-            previous = self.language.currentData()
-            populate_download_languages(self.language, self.loaded_metadata.get('available_languages') or [], code)
-            if self.language.currentData() != previous:
-                self._download_language_changed()
+        from calibre.gui2.ui import get_gui
+        gui = get_gui()
+        action = gui.iactions.get('MangaNana') if gui is not None else None
+        if action is None:
+            super()._offer_reopen()
+            return
+        QTimer.singleShot(0, lambda: (self.close(), QTimer.singleShot(200, action.qaction.trigger)))
+
+    def open_listing(self, record):
+        """Move to the same manga on another source."""
+        from calibre_plugins.manganana.discovery.discovery_groups import provider_key
+        item = self._discovery_items.get(provider_key(record))
+        if item is not None:
+            self.search_results.setCurrentItem(item)
+            self.use_search_result(item)
 
     def _download_language_changed(self, *_):
         super()._download_language_changed()
         if self.loaded_metadata and hasattr(self, 'fidelity'):
             self._refresh_hero()
             self.fidelity.sync_inventory()
+            self._offer_translation()
             if hasattr(self, 'chapter_inbox'):
                 self.chapter_inbox.language_chosen(self.workflow_state.selected_provider_record)
 
@@ -787,6 +799,7 @@ class ChooseMangaDialog(MangaNanaDialog):
             self.saved_manga.update_selected()
 
     def _set_hero_stats(self, values):
+        self.stat_labels[2].hide()          # The language is the reader's own, or the offer below says so.
         for label, value in zip(self.stat_labels, values):
             label.setText('\n'.join(tr(part) for part in value.split('\n')))
 
@@ -849,6 +862,10 @@ class ChooseMangaDialog(MangaNanaDialog):
         self._immediate_info = None
         super()._apply_loaded_manga(request_id, data)
         if hasattr(self, 'fidelity'):
+            self._offer_translation()
+            self.fidelity.translation_offer.refresh()
+            if self.loaded_metadata and hasattr(self, 'chapter_inbox'):
+                self.chapter_inbox.language_chosen(self.workflow_state.selected_provider_record)
             self._refresh_hero()
             if not self.loaded_metadata:
                 self.fidelity.set_loading(False)

@@ -1,20 +1,16 @@
 # Offline translation (experimental)
 
-**Book Customization → Offline translation** turns English pages into French, German or Spanish. It works for downloads and imported books, and the live preview uses the same pages as the export. This is experimental machine translation. In a review of comic pages it had not seen, roughly one line in five was wrong or awkward, so check the preview.
+MangaAnkā can translate English pages into Spanish, French or German, for downloads and imported books. In a review of comic pages it had not seen, roughly one line in five was wrong or awkward.
 
-## Setup
+## Using it
 
-Choose a language and press **Set up translator**. This downloads about 255 to 340 MB once. Another language adds its own pack. Afterwards translation runs without internet (finding character names is the one optional online step), an account or a GPU. Supported on 64-bit Windows and Linux, and Apple Silicon Macs with macOS 14 or newer.
+Readers who chose Spanish, French or German see an offer beside a manga that is only available in English. **Translate into …** turns it on for that manga. If another source already has it in the reader's language, that is offered first. The same switch is in Book Customization. English readers never see it.
 
-Everything goes into `plugins/MangaAnka-translator` in Calibre's configuration folder. Delete that folder to remove it. Calibre and any installed Python are not changed.
+The first time, the translator downloads about 255 to 340 MB. Afterwards it runs without internet, an account or a GPU; looking up character names is the one optional online step. Supported on 64-bit Windows and Linux, and Apple Silicon Macs with macOS 14 or newer. Everything goes into `plugins/MangaAnka-translator` in Calibre's configuration folder. Delete that folder to remove it.
 
-## Options
+The preview opens at once with the original pages and replaces them as they are translated, the page being viewed first. Finished pages are kept for refreshes and for the export.
 
-The first two are under **Advanced options**.
-
-- **Do not translate:** characters, places and attacks that stay untranslated. MangaAnkā fills this in from AniList and saves it per series. You can edit the list. Only the series title or its AniList ID is sent, never pages. If online search details are turned off, use **Find names** instead.
-- **Lettering font:** the included font is Sriracha. You can choose a comic font you own.
-- **Show original in preview only:** compare pages without changing the export.
+Character names come from AniList, using only the series title or its AniList ID, and stay untranslated. The spelling on the page is never changed. Background characters whose names are ordinary words, such as Gross, are not protected. Turning off online search details turns this lookup off.
 
 ## How it works
 
@@ -29,7 +25,7 @@ The first two are under **Advanced options**.
 
 Sound effects, slanted lettering, page numbers, credits and lone names are left alone.
 
-`books/imaging/translator_setup.py` installs it. Direct downloads are pinned by SHA-256, packages by `assets/translator/requirements.txt`, and uv checks the Python build it fetches. `app/settings/translation_ui.py` holds the controls and `discovery/character_names.py` looks up names.
+`books/imaging/translator_setup.py` installs it. Direct downloads are pinned by SHA-256, packages by `assets/translator/requirements.txt`, and uv checks the Python build it fetches. `app/settings/translation_ui.py` holds the switch, `presentation/translation_offer.py` the offer and `discovery/character_names.py` the name lookup.
 
 ## Relationship to The;Speed
 

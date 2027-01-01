@@ -593,6 +593,9 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         self.header_stack.setContentsMargins(0,0,0,0)
         self.header_stack.addWidget(self.inventory_header)
         layout.insertWidget(header_position,self.inventory_header_host)
+        from calibre_plugins.manganana.presentation.translation_offer import TranslationOffer
+        self.translation_offer=TranslationOffer(d)
+        layout.insertWidget(layout.indexOf(self.inventory_header_host),self.translation_offer)
         layout.removeWidget(d.volume_list)
         d.inventory_stack_host = QWidget()
         d.inventory_stack = QStackedLayout(d.inventory_stack_host)
@@ -816,8 +819,8 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         workflow=d.workflow_state
         acquisition=getattr(workflow,'chapter_acquisition_state' if d.workflow_mode=='chapter' else 'volume_acquisition_state','idle')
         if d.loaded_metadata and not d.language.currentData():
-            self.set_state('empty', tr('Choose an available language for this title.'
-                if d.loaded_metadata.get('available_languages') else 'No languages reported'))
+            from calibre_plugins.manganana.app.main import unavailable_text
+            self.set_state('empty', unavailable_text())
         elif acquisition=='terminal_failure':self.set_state('error',getattr(d,'_chapter_acquisition_error','') or 'The selected source could not resolve its inventory. Retry or select another result.')
         elif d._volume_plan_loading or d._volume_resolution_pending():self.set_state('loading')
         elif d.workflow_mode=='chapter' and d.loaded_metadata and not workflow.chapter_presentation_frozen:self.set_state('loading','Resolving downloadable chapters and publication structure.')
