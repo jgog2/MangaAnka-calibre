@@ -46,9 +46,12 @@ class Reader:
             center, (w, h), angle = cv2.minAreaRect(contour)
             if min(w, h) < 3:
                 continue
-            region = np.zeros(heat.shape, np.uint8)
-            cv2.fillPoly(region, [cv2.boxPoints((center, (w, h), angle)).astype(np.int32)], 1)
-            if heat[region > 0].mean() < .5:
+            corners = cv2.boxPoints((center, (w, h), angle)).astype(np.int32)
+            x, y = np.maximum(corners.min(0), 0)
+            part = heat[y:max(0, corners[:, 1].max()) + 1, x:max(0, corners[:, 0].max()) + 1]
+            region = np.zeros(part.shape, np.uint8)
+            cv2.fillPoly(region, [corners - (x, y)], 1)
+            if not region.any() or part[region > 0].mean() < .5:
                 continue
             # The detector marks the core of a line; grow it back to the full letters.
             grow = 2 * 1.6 * w * h / (2 * (w + h))
@@ -623,19 +626,44 @@ def spans_in(mask, center):
     return left, right
 
 
-def wrap(text, widths, measure):
-    """Greedy wrap into the given line widths, or None."""
-    words = text.split(' ')
-    lines = []
-    for width in widths:
-        line = ''
-        while words and measure((line + ' ' + words[0]).strip()) <= width:
-            line = (line + ' ' + words.pop(0)).strip()
-        if not line:
+class Lettering:
+    """Word widths, measured once. Widths grow with the font size, so each size is only arithmetic."""
+    SCALE = 200
+    fonts, known = {}, {}
+
+    @classmethod
+    def font(cls, path, size):
+        key = path, size
+        if key not in cls.fonts:
+            cls.fonts[key] = ImageFont.truetype(path, size)
+        return cls.fonts[key]
+
+    @classmethod
+    def words(cls, text, path):
+        font, widths = cls.font(path, cls.SCALE), []
+        for word in text.split(' '):
+            key = path, word
+            if key not in cls.known:
+                if len(cls.known) > 20000:
+                    cls.known.clear()
+                cls.known[key] = font.getlength(word) / cls.SCALE
+            widths.append(cls.known[key])
+        return widths, font.getlength(' ') / cls.SCALE
+
+
+def wrap(widths, space, rows):
+    """How many words go on each row, filling from the top, or None when they do not fit."""
+    counts, index, total = [], 0, len(widths)
+    for room in rows:
+        used, start = -space, index
+        while index < total and used + space + widths[index] <= room:
+            used += space + widths[index]
+            index += 1
+        if index == start:
             return None
-        lines.append(line)
-        if not words:
-            return lines
+        counts.append(index - start)
+        if index == total:
+            return counts
     return None
 
 
@@ -643,22 +671,37 @@ def fit(text, mask, middle, limit, font_path):
     """Largest lettering that stays inside the mask. Returns (font, stroke, [(x, y, text)])."""
     center, row = middle
     left, right = spans_in(mask, center)
+    room = 2 * np.minimum(center - left, right - center)
+    words = text.split(' ')
+    unit, gap = Lettering.words(text, font_path)
+    longest, whole = max(unit), sum(unit) + gap * (len(unit) - 1)
+    height = mask.shape[0]
     for size in range(max(9, int(limit)), 7, -1):
-        font = ImageFont.truetype(font_path, size)
         stroke = max(2, round(size / 9))
         step = int(round(size * 1.06))
-        for count in range(1, 15):
+        if step > height:
+            continue
+        # The narrowest point of a line starting at each height.
+        free = np.lib.stride_tricks.sliding_window_view(room, step).min(1) - 2 * stroke
+        if free.max() < longest * size:
+            continue
+        free = free.tolist()
+        widths, space = [value * size for value in unit], gap * size
+        for count in range(1, min(14, len(words)) + 1):
             total = count * step
             for shift in (0, -.5, .5, -1, 1, -1.5, 1.5):
                 top = int(row - total / 2 + shift * step)
-                if top < 0 or top + total > mask.shape[0]:
+                if top < 0 or top + total > height:
                     continue
-                widths = []
-                for index in range(count):
-                    rows = slice(top + index * step, top + (index + 1) * step)
-                    widths.append(2 * min(center - int(left[rows].max()), int(right[rows].min()) - center) - 2 * stroke)
-                lines = wrap(text, widths, font.getlength)
-                if lines and len(lines) == count:
+                rows = [free[top + index * step] for index in range(count)]
+                if sum(rows) + space * (count - 1) < whole * size:
+                    continue
+                counts = wrap(widths, space, rows)
+                if counts and len(counts) == count:
+                    font, lines, start = Lettering.font(font_path, size), [], 0
+                    for used in counts:
+                        lines.append(' '.join(words[start:start + used]))
+                        start += used
                     return font, stroke, [(center, top + (index + .5) * step, line) for index, line in enumerate(lines)]
     return None
 
@@ -820,7 +863,9 @@ def run(target, options):
     import sentencepiece
     pack = ROOT / ('en_' + target)
     tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(pack / 'sentencepiece.model'))
-    model = ctranslate2.Translator(str(pack / 'model'), device='cpu', compute_type='int8')
+    threads = int(options.get('threads') or 0)
+    cv2.setNumThreads(threads or 1)
+    model = ctranslate2.Translator(str(pack / 'model'), device='cpu', compute_type='int8', intra_threads=threads)
     words = Words(ROOT / 'words.txt')
     names = tuple(options.get('names') or ())
     if options.get('text'):
@@ -831,7 +876,7 @@ def run(target, options):
             lines[index] = message or lines[index]
         print(json.dumps(lines))
         return
-    reader = Reader(ROOT / 'detect.onnx', ROOT / 'read.onnx')
+    reader = Reader(ROOT / 'detect.onnx', ROOT / 'read.onnx', threads)
     font_path = str(ROOT / 'lettering.ttf')
     waiting = sorted(Path.cwd().glob('*.input'))
     while waiting:
@@ -842,6 +887,11 @@ def run(target, options):
             first = []
         path = next((item for item in waiting if item.stem in first), waiting[0])
         waiting.remove(path)
+        try:
+            # Several translators share the folder; whoever renames a page owns it.
+            path = path.rename(path.with_suffix('.taken'))
+        except OSError:
+            continue
         with Image.open(path) as image:
             result, count, missed = translate_page(image, reader, words, tokenizer, model, font_path, names, target, tuple(options.get('minor') or ()))
         if count:

@@ -14,6 +14,12 @@ The preview opens at once with the original pages and replaces them as they are 
 
 Character names come from AniList, using only the series title or its AniList ID, and stay untranslated. The spelling on the page is never changed. Background characters whose names are ordinary words, such as Gross, are not protected. Turning off online search details turns this lookup off.
 
+## How long it takes
+
+Translation is much slower than downloading. A 200-page volume often takes 10 minutes or more, and older computers need longer. The progress line shows pages done and the time left, the activity log records the total, and after the first translation MangaAnkā estimates the time for your computer.
+
+It runs on the processor, using several pages at once when there are enough cores and free memory (about 1.5 GB for each). It runs at lower priority, so the computer stays usable. The graphics card is not used.
+
 ## How it works
 
 `assets/translator/engine.py` runs in its own Python process, one job folder at a time.

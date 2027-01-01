@@ -31,6 +31,14 @@ class BatchProgressTests(unittest.TestCase):
         self.assertEqual([95,97,99],[import_percent(n,2)for n in range(3)])
         self.assertEqual(99,import_percent(100,2))
 
+    def test_translation_owns_most_of_the_bar(self):
+        batch=BatchProgress([10],True);downloaded=batch.update(0,'download',1,1,9)
+        self.assertLess(downloaded,15)
+        half=batch.update(0,'translate',50,100);self.assertTrue(40<half<60)
+        done=batch.update(0,'translate',100,100);self.assertGreater(done,75)
+        self.assertGreaterEqual(batch.update(0,'render',0,100),done)
+        self.assertEqual(95,batch.update(0,'settled'))
+
     def test_failed_output_advances_accounting_without_rewinding_remaining_work(self):
         batch=BatchProgress([2,1]);before=batch.update(0,'download',1,2,1)
         failed=batch.update(0,'settled')
@@ -50,6 +58,30 @@ class BatchProgressTests(unittest.TestCase):
                 Path(directory)/'sample.cbz','Title',None,'',state,1,1,0)
         self.assertEqual(sorted(trace),trace);self.assertLess(max(trace),100)
         self.assertEqual(6,state['pages_done'])
+
+    def test_translated_download_says_it_is_translating(self):
+        ns=production_namespace();
+        from calibre_plugins.manganana.books.imaging.local_translation import translate_records as real,translation_progress
+        ns['translation_progress']=translation_progress
+        def runner(settings,folder,check,count,progress):
+            names=sorted(item.stem for item in folder.glob('*.input'))
+            for done in range(1,len(names)+1):progress(done)
+            return [[name,0,0] for name in names]
+        ns['translate_records']=lambda *a,**k:real(*a,runner=runner,**k);texts=[]
+        source=Source()
+        worker=ns['DownloadWorker'](source,'url','Title','Author','Series','en',None,None,False,False,())
+        worker._current_output_metadata=dict(title='Title',series='Series',series_index=1,cover_number_kind='standalone')
+        worker.translation=('test','de',(),());worker.progress.connect(lambda _,text:texts.append(text))
+        trace=[];worker.stats.connect(lambda d:trace.append(d['percent']))
+        worker.progress.connect(lambda p,_:trace.append(p))
+        state=dict(bytes=0,pages_done=0,pages_total=0,volume_done=0,started=time.time())
+        with tempfile.TemporaryDirectory()as directory:
+            worker._download_group([dict(id='a',chapter='1',pages=0),dict(id='b',chapter='2',pages=0)],
+                Path(directory)/'sample.cbz','Title',None,'',state,1,1,0)
+        self.assertEqual(sorted(trace),trace);self.assertLess(max(trace),100)
+        self.assertEqual(6,state['pages_done'])
+        told=[text for text in texts if 'Translating pages' in text]
+        self.assertIn('0 of',told[0]);self.assertGreater(len(told),1)
 
 
 class TextGeometryTests(unittest.TestCase):

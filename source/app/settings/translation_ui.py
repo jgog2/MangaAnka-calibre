@@ -6,6 +6,7 @@ from calibre.constants import config_dir
 from calibre_plugins.manganana.app.settings.config import prefs
 from calibre_plugins.manganana.app.settings.reader_language import language_name, reader_language
 from calibre_plugins.manganana.books.imaging import translator_setup as setup
+from calibre_plugins.manganana.books.imaging.local_translation import Pace, duration
 from calibre_plugins.manganana.common.i18n import tr
 from calibre_plugins.manganana.discovery.character_names import find_names
 
@@ -18,6 +19,16 @@ _JOBS = set()
 
 def translator_root():
     return str(Path(config_dir) / 'plugins' / 'MangaAnka-translator')
+
+
+def time_needed():
+    """An honest wait: measured here when possible, otherwise a cautious guess."""
+    if Pace.seconds and abs(Pace.seconds - prefs['translation_page_seconds']) > .2:
+        prefs['translation_page_seconds'] = round(Pace.seconds, 2)
+    seconds = prefs['translation_page_seconds']
+    if seconds:
+        return tr('A 200-page volume takes about {} on this computer.').format(duration(200 * seconds))
+    return tr('A volume can take 10 minutes or more, longer on older computers.')
 
 
 class SetupWorker(QThread):
@@ -122,7 +133,7 @@ class TranslationControls(QObject):
         if self.on() and self.progress:
             return tr('Getting the translator ready. You can keep going.') + ' ' + self.progress
         if self.on():
-            return tr('The English pages will be translated into {}. Some lines will be wrong.').format(name)
+            return tr('The English pages will be translated into {}. Some lines will be wrong.').format(name) + ' ' + time_needed()
         return tr('Only available in English here. MangaAnkā can translate it. Experimental, so expect mistakes.')
 
     def action(self):

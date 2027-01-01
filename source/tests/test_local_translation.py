@@ -90,3 +90,29 @@ class TranslationTests(unittest.TestCase):
             raise InterruptedError()
         with self.assertRaises(InterruptedError):
             translate_records(self.records,self.settings,cancel,runner=fake_run)
+
+    def test_progress_reports_every_page_and_logs_the_time(self):
+        from calibre_plugins.manganana.books.imaging.local_translation import translation_progress
+        def paced(settings,folder,check,count,progress):
+            rows=fake_run(settings,folder,check,count,progress)
+            for done in range(1,count+1):
+                progress(done)
+            return rows
+        records=[dict(size=self.image.size,image=self.image) for _ in range(6)]
+        seen,log=[],[]
+        translate_records(records,self.settings,lambda:None,log.append,runner=paced,report=lambda *a:seen.append(a))
+        self.assertEqual([0,1,2,3,4,5,6],[row[0] for row in seen])
+        self.assertTrue(all(row[1]==6 for row in seen))
+        self.assertIsNone(seen[3][2])
+        self.assertIsNotNone(seen[4][2])
+        self.assertIn('seconds per page',log[-1])
+        self.assertIn('15 of 223',translation_progress(30,1,1,15,223,600))
+        self.assertIn('10 min',translation_progress(30,1,1,15,223,600))
+
+    def test_workers_follow_the_computer(self):
+        from unittest import mock
+        from calibre_plugins.manganana.books.imaging import local_translation as module
+        for cores,memory,expected in ((2,8000,1),(4,8000,1),(12,16000,3),(32,64000,4),(12,2000,1),(12,0,2)):
+            with mock.patch.object(module.os,'cpu_count',return_value=cores), mock.patch.object(module,'_free_memory',return_value=memory):
+                self.assertEqual(expected,module.worker_count())
+        self.assertGreaterEqual(module._free_memory(),0)

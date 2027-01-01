@@ -159,7 +159,7 @@ class LocalBookWorker(LocalWorker):
             _validate_cbz_output,
         )
         started = time.monotonic(); work = None
-        batch = BatchProgress([0] * len(self.rows))
+        batch = BatchProgress([0] * len(self.rows), bool(getattr(self, 'translation', None)))
         try:
             parent = getattr(self,'output_directory',None)
             if parent: Path(parent).mkdir(parents=True,exist_ok=True)
@@ -184,9 +184,12 @@ class LocalBookWorker(LocalWorker):
                     if blob:
                         with Image.open(BytesIO(blob)) as cover:
                             cover_path = str(directory / 'metadata-cover.png'); cover.save(cover_path)
-                    from calibre_plugins.manganana.books.imaging.local_translation import translate_records
+                    from calibre_plugins.manganana.books.imaging.local_translation import translate_records, translation_progress
+                    def translating(done, total, left):
+                        percent = batch.update(ordinal-1, 'translate', done, total)
+                        self.progress.emit(percent, translation_progress(percent, ordinal, len(self.rows), done, total, left))
                     records, _ = translate_records(records, getattr(self,'translation',None), self.check, self.log.emit,
-                                                   cache=getattr(self,'translation_cache',None))
+                                                   cache=getattr(self,'translation_cache',None), report=translating)
                     # All records, including the metadata cover page, stay in this sequence.
                     jobs, _stats = output_page_jobs(records, self.layout, self.direction, self.check, self.log.emit)
                     xml = comicinfo_for_import(book, row, len(jobs), self.layout != 'original_pages')

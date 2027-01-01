@@ -8,6 +8,7 @@ prefs.defaults['zero_pad'] = True
 prefs.defaults['language'] = 'en'
 prefs.defaults['reading_language'] = ''
 prefs.defaults['reader_language'] = ''     # Empty until the first-launch question is answered.
+prefs.defaults['translation_page_seconds'] = 0.0    # Measured on this computer.
 
 prefs.defaults['show_completion_summary'] = True
 prefs.defaults['completion_sounds'] = True

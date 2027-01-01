@@ -153,7 +153,7 @@ from calibre_plugins.manganana.discovery.localized_titles import (
     add_title, base_language, is_same_title, search_alias)
 from calibre_plugins.manganana.discovery.page_format import hide_webtoons
 from calibre_plugins.manganana.books.imaging.local_translation import (
-    TranslationCache, preview_records, translate_preview, translate_records)
+    TranslationCache, preview_records, translate_preview, translate_records, translation_progress)
 from calibre_plugins.manganana.app.settings.reader_language import (
     LANGUAGES, interface_choice, language_name, reader_language, set_reader_language, supported)
 from calibre_plugins.manganana.providers.mangadex_source import MangaDexSource
@@ -1581,7 +1581,7 @@ class DownloadWorker(QThread):
                         state, job_index, job_total, volume_pages_total, chapter_number=None):
         from calibre_plugins.manganana.books.output.batch_progress import BatchProgress
         if not hasattr(self, '_batch_progress'):
-            self._batch_progress = BatchProgress([len(group)] * max(1, job_total))
+            self._batch_progress = BatchProgress([len(group)] * max(1, job_total), bool(getattr(self, 'translation', None)))
         batch = self._batch_progress
         acquisition_started = time.perf_counter()
         cover_blob = None
@@ -1669,8 +1669,11 @@ class DownloadWorker(QThread):
         acquisition_seconds = time.perf_counter()-acquisition_started
         self.log.emit(f'Download complete in {acquisition_seconds:.2f}s.')
         if getattr(self,'translation',None):
+            def translating(done, total, left):
+                percent = batch.update(job_index-1, 'translate', done, total)
+                self.progress.emit(percent, translation_progress(percent, job_index, job_total, done, total, left))
             records, _ = translate_records(records, self.translation, self._check_cancel, self.log.emit,
-                                           cache=getattr(self, 'translation_cache', None))
+                                           cache=getattr(self, 'translation_cache', None), report=translating)
         jobs, _layout_stats = output_page_jobs(records, self.page_layout, self.reading_direction, self._check_cancel, self.log.emit)
         workers = final_workers(self.processing)
         backend = 'native acceleration' if (self.processing.output_depth and self.processing.dithering != 'off'
@@ -1742,7 +1745,7 @@ class DownloadWorker(QThread):
 
             planned_pages = sum(int(c.get('pages') or 0) for _v, group in jobs for c in group)
             planned_chapters = sum(len(group) for _v, group in jobs)
-            self._batch_progress = BatchProgress([len(group) for _v, group in jobs])
+            self._batch_progress = BatchProgress([len(group) for _v, group in jobs], bool(getattr(self, 'translation', None)))
             self.log.emit(f'Plan: {len(jobs)} download job(s), {planned_chapters} chapters, {planned_pages} pages.')
 
             covers = dict(self.volume_covers)
@@ -1832,7 +1835,7 @@ class DownloadWorker(QThread):
     def _run_chapter_jobs(self, work, t0):
         from calibre_plugins.manganana.books.output.batch_progress import BatchProgress, PREPARED_PERCENT
         jobs=list(self.chapter_output_groups)
-        self._batch_progress=BatchProgress([len(job.get('chapters') or ()) for job in jobs])
+        self._batch_progress=BatchProgress([len(job.get('chapters') or ()) for job in jobs],bool(getattr(self,'translation',None)))
         selected_provider_covers=dict(self.volume_covers)
         if self.covers and not selected_provider_covers and any(str(job.get('kind') or '') == 'volume' for job in jobs):
             try:
@@ -4089,8 +4092,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.workflow_state.mark_preview_ready()
         if data.get('translation_stats') is not None:
             if not data.get('translation_waiting'):
+                from calibre_plugins.manganana.app.settings.translation_ui import time_needed
                 missed = data['translation_stats'][1]
-                self.translation_status.setText(tr('Translated. Check the pages, since some lines will be wrong.')
+                self.translation_status.setText(tr('Translated. Check the pages, since some lines will be wrong.') + ' ' + time_needed()
                     + (' ' + tr('{} bubbles were left in English.').format(missed) if missed else ''))
         elif self.translation_controls.ready() and self.translation_original.isChecked():
             self.translation_status.setText(tr('Showing original. Export still uses the translation.'))

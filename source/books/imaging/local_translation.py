@@ -2,8 +2,10 @@
 from collections import OrderedDict
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -14,6 +16,8 @@ from calibre_plugins.manganana.books.imaging.translator_setup import (
 from calibre_plugins.manganana.common.i18n import tr
 
 PAGE_TIMEOUT = 240
+WORKER_MEMORY = 1500        # Megabytes that should be free for each translator.
+BATCH = 64
 FIRST = 'first.txt'         # The preview names the page being looked at here.
 
 
@@ -82,46 +86,112 @@ def _write_input(record, destination):
         destination.write_bytes(data)
 
 
+def worker_count():
+    """Pages are independent, so several translators finish sooner than one using every core."""
+    cores = os.cpu_count() or 2
+    memory = _free_memory()
+    return max(1, min(4, cores // 4, int(memory // WORKER_MEMORY) if memory else 2))
+
+
+def _free_memory():
+    """Free memory in megabytes, or 0 when unknown."""
+    try:
+        if sys.platform == 'win32':
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong)] + [
+                    (name, ctypes.c_ulonglong) for name in ('total', 'free', 'a', 'b', 'c', 'd', 'e')]
+            status = Status()
+            status.length = ctypes.sizeof(Status)
+            return status.free / 2**20 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else 0
+        return os.sysconf('SC_AVPHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') / 2**20
+    except (OSError, ValueError, AttributeError):
+        return 0
+
+
 def _run(settings, directory, check, count, progress, page=None):
     root, target, names, minor = settings
     if not installed(root, target):
         raise ValueError(tr('The translator is still getting ready.'))
     base = Path(root).resolve()
     refresh_engine(base)
-    options = json.dumps(dict(names=list(names), minor=list(minor)))
-    results, errors = directory / 'results.txt', directory / 'errors.txt'
-    with results.open('wb') as output, errors.open('wb') as problems:
-        process = subprocess.Popen([str(interpreter(base)), '-I', str(base / 'engine.py'), target, options],
-                                   cwd=directory, env=clean_environment(), stdin=subprocess.DEVNULL,
-                                   stdout=output, stderr=problems,
-                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        done, deadline = 0, time.monotonic() + PAGE_TIMEOUT
+    workers = min(worker_count(), max(1, count))
+    options = json.dumps(dict(names=list(names), minor=list(minor),
+                              threads=max(1, (os.cpu_count() or 2) // 2 // workers) if workers > 1 else 0))
+    # Leave the computer usable while a long book is translated.
+    quiet = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
+    outputs = [directory / f'results-{n}.txt' for n in range(workers)]
+    errors = [directory / f'errors-{n}.txt' for n in range(workers)]
+    processes, files, seen = [], [], [0] * workers
+    done, deadline = 0, time.monotonic() + PAGE_TIMEOUT
 
-        def collect():
-            nonlocal done, deadline
-            lines = results.read_bytes().split(b'\n')[:-1]
-            if len(lines) != done:
-                if page is not None:
-                    for line in lines[done:]:
-                        page(*json.loads(line))
-                done, deadline = len(lines), time.monotonic() + PAGE_TIMEOUT
-                progress(done)
-        try:
-            while process.poll() is None:
-                check()
-                collect()
-                if time.monotonic() > deadline:
-                    raise TimeoutError(tr('Offline translation failed.') + ' (timeout)')
-                time.sleep(.1)
+    def collect():
+        nonlocal done, deadline
+        for n, path in enumerate(outputs):
+            lines = path.read_bytes().split(b'\n')[:-1]
+            if page is not None:
+                for line in lines[seen[n]:]:
+                    page(*json.loads(line))
+            seen[n] = len(lines)
+        if sum(seen) != done:
+            done, deadline = sum(seen), time.monotonic() + PAGE_TIMEOUT
+            progress(done)
+    try:
+        for output, problems in zip(outputs, errors):
+            files += [output.open('wb'), problems.open('wb')]
+            process = subprocess.Popen([str(interpreter(base)), '-I', str(base / 'engine.py'), target, options],
+                                       cwd=directory, env=clean_environment(), stdin=subprocess.DEVNULL,
+                                       stdout=files[-2], stderr=files[-1], creationflags=quiet)
+            processes.append(process)
+            if hasattr(os, 'setpriority'):
+                try:
+                    os.setpriority(os.PRIO_PROCESS, process.pid, 5)
+                except OSError:
+                    pass
+        while any(process.poll() is None for process in processes) and not any(process.poll() for process in processes):
+            check()
             collect()
-        finally:
+            if time.monotonic() > deadline:
+                raise TimeoutError(tr('Offline translation failed.') + ' (timeout)')
+            time.sleep(.1)
+        collect()
+    finally:
+        for process in processes:
             if process.poll() is None:
                 process.kill()
                 process.wait()
-    if process.returncode:
-        lines = errors.read_text('utf-8', 'replace').strip().splitlines()
-        raise RuntimeError(tr('Offline translation failed.') + (' ' + lines[-1][:300] if lines else ''))
-    return [json.loads(line) for line in results.read_text('utf-8').splitlines()]
+        for handle in files:
+            handle.close()
+    for process, problems in zip(processes, errors):
+        if process.returncode > 0 or process.returncode < 0 and done < count:
+            lines = problems.read_text('utf-8', 'replace').strip().splitlines()
+            raise RuntimeError(tr('Offline translation failed.') + (' ' + lines[-1][:300] if lines else ''))
+    return sorted(json.loads(line) for path in outputs for line in path.read_text('utf-8').splitlines())
+
+
+def duration(seconds):
+    """A rounded time a reader can plan around."""
+    seconds = max(0, int(seconds))
+    return tr('{} min').format(max(1, round(seconds / 60))) if seconds >= 50 else tr('{} s').format(max(5, -(-seconds // 5) * 5))
+
+
+class Pace:
+    """Measured speed on this computer, for time left and the estimate beside the switch."""
+    seconds = 0.0
+
+    def __init__(self, total):
+        self.total, self.started, self.done = total, time.monotonic(), 0
+
+    def step(self, done):
+        self.done = done
+        spent = time.monotonic() - self.started
+        if done >= 4:
+            Pace.seconds = spent / done
+        return spent / done * (self.total - done) if done >= 4 else None
+
+    def spent(self):
+        return time.monotonic() - self.started
 
 
 def translate_text(text, settings, check):
@@ -186,7 +256,8 @@ def translate_preview(records, settings, check, cache, ready, prefer=lambda: (),
                 except OSError:
                     state['first'] = None       # Being read; try again shortly.
         watch()
-        runner(settings, folder, watch, len(waiting), lambda _done: None, page)
+        clock = Pace(len(waiting))
+        runner(settings, folder, watch, len(waiting), clock.step, page)
 
 
 def preview_records(records, settings, cache):
@@ -202,30 +273,42 @@ def preview_records(records, settings, cache):
     return output, waiting, (placed, missed, unchanged)
 
 
-def translate_records(records, settings, check, log=None, *, runner=_run, cache=None):
+def translate_records(records, settings, check, log=None, *, runner=_run, cache=None, report=None):
+    """report(done, total, seconds left or None) follows every page."""
     if not settings:
         return records, (0,0,0)
     results = []
     total = skipped = unchanged = 0
+    fresh, clock = 0, None
+    if report:
+        report(0, len(records), None)
     # Bound temporary disk space and preserve disk-backed imports.
-    for start in range(0,len(records),32):
-        batch = records[start:start+32]
+    for start in range(0,len(records),BATCH):
+        batch = records[start:start+BATCH]
         info = {}
         if cache is not None:
             for n,record in enumerate(batch):
                 check()
                 info[n] = cache.get(page_key(record,settings))
         missing = [n for n in range(len(batch)) if not info.get(n)]
-        def progress(done, start=start, known=len(batch)-len(missing)):
-            done += known
-            if log and (done % 5 == 0 or start+done == len(records)):
-                log(tr('Translated {} of {} pages').format(start+done,len(records)))
+        if missing and clock is None:
+            clock = Pace(len(records) - start - len(batch) + len(missing))
+        def progress(done, start=start, known=len(batch)-len(missing), before=fresh):
+            left = clock.step(before + done) if clock else None
+            done += start + known
+            if report:
+                report(done, len(records), left)
+            if log and (done % 25 == 0 or done == len(records)):
+                log(tr('Translated {} of {} pages').format(done,len(records)))
+        if not missing:
+            progress(0)
         with tempfile.TemporaryDirectory(prefix='anka-translate-') as tmp:
             folder = Path(tmp)
             for n in missing:
                 check()
                 _write_input(batch[n], folder / f'{n:06}.input')
             rows = runner(settings,folder,check,len(missing),progress) if missing else []
+            fresh += len(rows)
             if [row[0] for row in rows] != [f'{n:06}' for n in missing] or any(min(row[1:])<0 for row in rows):
                 raise ValueError(tr('Incomplete translation output.'))
             for name,done,missed in rows:
@@ -240,7 +323,15 @@ def translate_records(records, settings, check, log=None, *, runner=_run, cache=
     stats = total,skipped,unchanged
     if log:
         log(translation_summary(stats))
+        if clock and fresh:
+            log(tr('Translation took {}, {} seconds per page.').format(duration(clock.spent()), f'{clock.spent() / fresh:.1f}'))
     return results, stats
+
+
+def translation_progress(percent, output, outputs, done, total, left):
+    text = tr('Batch') + f' {percent}% · ' + (tr('Output') + f' {output}/{outputs} · ' if outputs > 1 else '')
+    text += tr('Translating pages: {} of {}').format(done, total)
+    return text + ' · ' + (tr('about {} left').format(duration(left)) if left is not None else tr('this is the slow part'))
 
 
 def translation_summary(stats):
