@@ -6,7 +6,8 @@ import re
 import unittest
 
 ENGINE = Path(__file__).resolve().parents[1] / 'assets/translator/engine.py'
-WANTED = {'Words', 'repair', 'LOST', 'clean', 'continued', 'join', 'share', 'WHOLE', 'ACTION', 'WAITING', 'exclamation', 'EXCLAMATIONS', 'CONTRACTION'}
+WANTED = {'Words', 'repair', 'LOST', 'clean', 'continued', 'join', 'share', 'WHOLE', 'ACTION', 'WAITING', 'exclamation', 'EXCLAMATIONS', 'CONTRACTION',
+          'SOFT', 'JOINED', 'VOWELS', 'broken_words'}
 SPACE = dict(re=re, math=math)
 _tree = ast.parse(ENGINE.read_text('utf-8'))
 _tree.body = [node for node in _tree.body if getattr(node, 'name', '') in WANTED or (
@@ -52,6 +53,13 @@ class TextTests(unittest.TestCase):
         self.assertEqual('Argh !', say('Ugh!', 'fr'))
         self.assertEqual('Aaah!!', say('Aaah!!', 'fr'))
         self.assertIsNone(say('Hey you!', 'de'))
+
+    def test_only_long_words_may_be_broken(self):
+        shown = lambda text: [row.replace(SPACE['SOFT'] + ' ', '-') for row in SPACE['broken_words'](text)]
+        self.assertEqual('ER WIRD ZURÜCK-KOMMEN...',shown('ER WIRD ZURÜCKKOMMEN...')[0])
+        self.assertEqual('VERANT-WORTLICH.',shown('VERANTWORTLICH.')[0])
+        self.assertEqual([],shown('¡OLVÍDALO!'))
+        self.assertEqual([],shown(''))
 
 
 if __name__ == '__main__':

@@ -29,7 +29,7 @@ It runs on the processor, using several pages at once when there are enough core
 3. Names are protected. If a model rewords one, the sentence is translated again with a stand-in name that is then swapped back. A name such as Light is still translated in "turn on the light".
 4. Argos Translate models translate one sentence at a time with CTranslate2.
 5. Letters are erased only inside the balloon. Captions drawn over artwork are repainted.
-6. Lettering keeps close to its original size. It may cross a balloon edge slightly, but not a panel border or a neighboring balloon's text, and always has an outline.
+6. Lettering keeps close to its original size. It uses free space elsewhere in the balloon and may break a very long word with a hyphen. If that is not enough, it may cross the balloon's edge slightly, but not a panel border or a neighboring balloon's text, and always has an outline.
 
 Sound effects, slanted lettering, page numbers, credits and lone names are left alone.
 

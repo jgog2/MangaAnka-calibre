@@ -579,7 +579,8 @@ def balloon(gray, block):
     boxes = np.array([line[0] for line in block])
     l, t, r, b = boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()
     size = float(np.median(boxes[:, 3] - boxes[:, 1]))
-    dx, dy = int(.45 * (r - l) + 1.6 * size), int(.3 * (b - t) + 1.6 * size)
+    # Look well above and below, where a balloon often has room to spare.
+    dx, dy = int(.45 * (r - l) + 1.6 * size), int(.3 * (b - t) + 3 * size)
     x, y, X, Y = max(0, l - dx), max(0, t - dy), min(width, r + dx), min(height, b + dy)
     view = gray[y:Y, x:X]
     text = np.zeros(view.shape, bool)
@@ -626,6 +627,37 @@ def spans_in(mask, center):
     return left, right
 
 
+SOFT = '\u00ad'          # Marks where a long word may be broken.
+JOINED = ('sch', 'ch', 'ck', 'ph', 'th', 'qu', 'gn', 'll', 'rr') + tuple(
+    a + b for a in 'bcdfgpt' for b in 'lr' if a + b not in ('tl', 'dl'))
+VOWELS = 'aeiouyäöüáéíóúàâèêëîïôùûœ'
+
+
+def broken_words(text):
+    """The text with its longest word breakable, one version for each place, most even first."""
+    words = text.split(' ')
+    index = max(range(len(words)), key=lambda n: len(words[n]))
+    letters = re.search(r'[^\W\d_]{10,}', words[index])
+    if not letters:
+        return []
+    word, points = letters.group().lower(), []
+    for cluster in re.finditer(f'[^{VOWELS}]+', word):
+        start, end = cluster.span()
+        if not start or end == len(word):
+            continue
+        # A syllable starts with the last consonant, or with a pair spoken as one.
+        place = end - next((len(pair) for pair in JOINED if cluster.group().endswith(pair)), 1)
+        if place >= 3 and len(word) - place >= 3:
+            points.append(place)
+    points.sort(key=lambda value: abs(value - len(word) / 2))
+    results = []
+    for place in points[:3]:
+        cut = letters.start() + place
+        broken = words[index][:cut] + SOFT + ' ' + words[index][cut:]
+        results.append(' '.join(words[:index] + [broken] + words[index + 1:]))
+    return results
+
+
 class Lettering:
     """Word widths, measured once. Widths grow with the font size, so each size is only arithmetic."""
     SCALE = 200
@@ -646,7 +678,7 @@ class Lettering:
             if key not in cls.known:
                 if len(cls.known) > 20000:
                     cls.known.clear()
-                cls.known[key] = font.getlength(word) / cls.SCALE
+                cls.known[key] = font.getlength(word.replace(SOFT, '-')) / cls.SCALE
             widths.append(cls.known[key])
         return widths, font.getlength(' ') / cls.SCALE
 
@@ -667,7 +699,7 @@ def wrap(widths, space, rows):
     return None
 
 
-def fit(text, mask, middle, limit, font_path):
+def fit(text, mask, middle, limit, font_path, least=8):
     """Largest lettering that stays inside the mask. Returns (font, stroke, [(x, y, text)])."""
     center, row = middle
     left, right = spans_in(mask, center)
@@ -676,7 +708,7 @@ def fit(text, mask, middle, limit, font_path):
     unit, gap = Lettering.words(text, font_path)
     longest, whole = max(unit), sum(unit) + gap * (len(unit) - 1)
     height = mask.shape[0]
-    for size in range(max(9, int(limit)), 7, -1):
+    for size in range(max(9, int(limit)), max(8, int(least)) - 1, -1):
         stroke = max(2, round(size / 9))
         step = int(round(size * 1.06))
         if step > height:
@@ -700,7 +732,8 @@ def fit(text, mask, middle, limit, font_path):
                 if counts and len(counts) == count:
                     font, lines, start = Lettering.font(font_path, size), [], 0
                     for used in counts:
-                        lines.append(' '.join(words[start:start + used]))
+                        line = ' '.join(words[start:start + used])
+                        lines.append(line.replace(SOFT + ' ', '').replace(SOFT, '-'))
                         start += used
                     return font, stroke, [(center, top + (index + .5) * step, line) for index, line in enumerate(lines)]
     return None
@@ -717,6 +750,28 @@ def panel_lines(gray):
     return (lines & ~cv2.dilate(thick, np.ones((3, 3), np.uint8)) & 1).astype(bool)
 
 
+def inside(versions, mask, middle, size, target, margin, font_path):
+    """Good-sized lettering within the balloon: in place, or moved to free space."""
+    column, row = middle
+    kernel = np.ones((2 * margin + 1, 2 * margin + 1), np.uint8)
+    rooms = [cv2.erode(np.pad(mask, 1).astype(np.uint8), kernel)[1:-1, 1:-1].astype(bool), mask]
+    # Every step away from the original spot, nearest first.
+    steps = sorted(((down, aside) for down in (0, -1, 1, -2, 2, -3, 3) for aside in (0, -.7, .7, -1.4, 1.4)),
+                   key=lambda step: abs(step[0]) + 1.5 * abs(step[1]))
+    for share in (.88, .8):
+        least = int(np.ceil(share * target))
+        for down, aside in steps:
+            x, y = int(column + aside * size), int(row + down * size)
+            for room in rooms:
+                if not (0 <= x < room.shape[1] and 0 <= y < room.shape[0] and room[y, x]):
+                    continue
+                for version in versions:
+                    label = fit(version, room, (x, y), target, font_path, least)
+                    if label:
+                        return label
+    return None
+
+
 def fit_balloon(text, mask, middle, size, font_path, limits=None, taken=None):
     """Keep the lettering close to its original size.
 
@@ -726,10 +781,20 @@ def fit_balloon(text, mask, middle, size, font_path, limits=None, taken=None):
     column, row = middle
     target = max(10, .92 * size)
     margin = max(2, round(size * .22))
-    best = None
+    free = mask if taken is None else mask & ~taken
+    best = inside((text,), free, middle, size, target, margin, font_path)
+    if best:
+        return best
+    broken = broken_words(text)
     for tier in (-margin, 0, round(.45 * size), round(.9 * size), round(1.7 * size)):
         if tier > size and best and best[0].size >= .75 * target:
             break       # The widest step is only for text that would become tiny.
+        if tier > .5 * size:
+            # Breaking a long word beats covering the artwork.
+            label = broken and inside(broken, free, middle, size, target, margin, font_path)
+            if label:
+                return label
+            broken = ()
         kernel = np.ones((1 if tier > 0 else 2 * abs(tier) + 1, 2 * abs(tier) + 1), np.uint8)
         room = np.pad(mask, 1).astype(np.uint8)
         room = (cv2.erode if tier < 0 else cv2.dilate)(room, kernel)[1:-1, 1:-1].astype(bool)
@@ -793,6 +858,8 @@ def translate_page(image, reader, words, tokenizer, model, font_path, names=(), 
     placed, missed = [], 0
     # Neighboring balloons may touch, so each keeps clear of the others' text.
     owner = np.zeros(gray.shape, np.int32)
+    for l, t, r, b in (line[0] for line in lines):
+        owner[max(0, t):b, max(0, l):r] = -1        # Includes text that stays in English.
     for number, (block, *_rest) in enumerate(found, 1):
         for l, t, r, b in (line[0] for line in block):
             owner[max(0, t):b, max(0, l):r] = number
@@ -808,7 +875,7 @@ def translate_page(image, reader, words, tokenizer, model, font_path, names=(), 
         boxes = np.array([line[0] for line in block])
         l, t, r, b = boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()
         size = float(np.median(boxes[:, 3] - boxes[:, 1]))
-        others = (owner > 0) & (owner != number)
+        others = (owner != 0) & (owner != number)
         label = None
         if area:
             (x, y, X, Y), mask, paper, letters = area
