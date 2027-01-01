@@ -239,6 +239,9 @@ class SavedManga(QObject):
         message = self.store.warning if self.showing else ''
         if not self.showing and self.search_records and not rows:
             message = tr('Nothing in your language here. Try another title or show more results.')
+        if not self.showing and not rows and getattr(d, '_hidden_webtoons', 0):
+            from calibre_plugins.manganana.app.main import webtoon_text
+            message = webtoon_text()
         if self.showing and not rows:
             message = message or 'No bookmarked manga. Select a provider listing and use the heart beside its title.'
         self.message.setText(tr(message))

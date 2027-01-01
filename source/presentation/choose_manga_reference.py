@@ -342,7 +342,7 @@ QLabel#genreChip {background:rgba(45,52,61,190);border:1px solid #58616d;border-
             pix=d._pix_for_url(url,d.selected_cover.width(),d.selected_cover.height())
             if pix is not None:d.selected_cover.setPixmap(pix)
         self.inventory()
-        self.empty_state(getattr(d,'_immediate_info',None) or d.loaded_metadata or {})
+        self.empty_state(self.localized(getattr(d,'_immediate_info',None) or d.loaded_metadata or {}))
         # Apply the changed cover constraints within their owning Qt flow now;
         # a deferred LayoutRequest otherwise leaves the title at the preceding
         # cover width for a paintable turn during a scrollbar transition.

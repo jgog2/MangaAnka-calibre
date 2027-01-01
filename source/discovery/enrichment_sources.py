@@ -143,8 +143,8 @@ class AniListAdapter(EnrichmentAdapter):
             native_title=title.get('native') or '', aliases=tuple(row.get('synonyms') or ()),
             authors=tuple(dict.fromkeys(authors)), description=str(row.get('description') or ''),
             tags=tuple(row.get('genres') or ()), start_year=_count((row.get('startDate') or {}).get('year')),
-            format=str(row.get('format') or ''), reported_chapter_count=chapters,
-            reported_volume_count=volumes,
+            format=str(row.get('format') or ''), country=str(row.get('countryOfOrigin') or ''),
+            reported_chapter_count=chapters, reported_volume_count=volumes,
             cross_ids={'anilist_id': str(row['id']), **({'mal_id': str(row['idMal'])} if row.get('idMal') else {})},
             rating=RatingSignal(
                 score_10=(float(row['averageScore']) / 10.0) if row.get('averageScore') is not None else None,

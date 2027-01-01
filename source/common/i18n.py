@@ -894,5 +894,11 @@ _STRINGS = {
     "You can change this later in Settings.": ("Vous pourrez changer cela dans les paramètres.", "Du kannst das später in den Einstellungen ändern.", "Puedes cambiarlo más adelante en Ajustes."),
     "Translated. Check the pages, since some lines will be wrong.": ("Traduit. Vérifiez les pages, car certaines lignes seront fausses.", "Übersetzt. Prüfe die Seiten, denn einige Zeilen werden falsch sein.", "Traducido. Revisa las páginas, ya que algunas líneas tendrán errores."),
     "{} bubbles were left in English.": ("{} bulles sont restées en anglais.", "{} Sprechblasen blieben auf Englisch.", "{} globos quedaron en inglés."),
+    "Only webtoons matched. Their long scrolling pages do not fit an eReader, so MangaAnkā hides them.": ("Seuls des webtoons correspondent. Leurs longues pages à faire défiler ne conviennent pas à une liseuse, donc MangaAnkā les masque.", "Es passen nur Webtoons. Ihre langen Scrollseiten eignen sich nicht für E-Reader, daher blendet MangaAnkā sie aus.", "Solo coinciden webtoons. Sus páginas largas no se adaptan a un lector electrónico, así que MangaAnkā los oculta."),
+    "Output Page {}": ("Page {}", "Seite {}", "Página {}"),
+    "Fit to Preview": ("Ajuster à l’aperçu", "An Vorschau anpassen", "Ajustar a la vista"),
+    "Machine translation": ("Traduction automatique", "Maschinelle Übersetzung", "Traducción automática"),
+    "Artist": ("Dessinateur", "Zeichner", "Dibujante"),
+    "Description": ("Description", "Beschreibung", "Descripción"),
     "Finishing…": ("Finalisation…", "Wird abgeschlossen…", "Finalizando…"),
 }

@@ -82,6 +82,22 @@ def reported_languages(attrs):
     return list(dict.fromkeys('es' if code == 'es-la' else code for code in codes))
 
 
+def local_descriptions(attrs):
+    """Descriptions written for Spanish, French or German readers."""
+    rows = (attrs or {}).get('description')
+    return {code: str(rows[code]).strip()[:6000] for code in ('es', 'es-la', 'fr', 'de')
+            if rows.get(code)} if isinstance(rows, dict) else {}
+
+
+def page_format(attrs):
+    """MangaDex tags scrolling comics as Long Strip."""
+    attrs = attrs or {}
+    names = [((tag or {}).get('attributes') or {}).get('name') or {} for tag in attrs.get('tags') or ()]
+    if any('long strip' in str(text).casefold() for name in names if isinstance(name, dict) for text in name.values()):
+        return 'webtoon'
+    return 'pages' if attrs.get('originalLanguage') == 'ja' else ''
+
+
 _SPANISH = {}       # Manga id -> (variant, time)
 
 
@@ -202,7 +218,8 @@ class MangaDexSource(SourceAdapter):
             'alternate_titles': [row.get('title') for row in titles if str(row.get('title') or '').casefold() != selected_title.casefold()],
             'year': attrs.get('year'),
             'external_ids': _linked_external_ids(attrs),
-            'available_languages': reported_languages(attrs),
+            'available_languages': reported_languages(attrs), 'page_format': page_format(attrs),
+            'descriptions': local_descriptions(attrs),
             'original_language': attrs.get('originalLanguage') or '',
             'main_cover_url': f'https://uploads.mangadex.org/covers/{manga_id}/{cover_filename}' if cover_filename else '',
         }
@@ -262,7 +279,7 @@ class MangaDexSource(SourceAdapter):
                     if rel.get('type')=='author' and not author: author=(rel.get('attributes') or {}).get('name') or ''
                     elif rel.get('type')=='cover_art' and not cover: cover=(rel.get('attributes') or {}).get('fileName') or ''
                 alternate_titles=[row.get('title') for row in titles if str(row.get('title') or '').casefold() != display.casefold()]
-                rows.append({'score':self._score(query,display,full_title,preferred in reported_languages(attrs)), 'title':display,'full_title':full_title,'alternate_titles':alternate_titles,'structured_titles':titles,'author':author,'year':attrs.get('year'),'external_ids':_linked_external_ids(attrs),'available_languages':reported_languages(attrs),'adult':attrs.get('contentRating') in ('erotica','pornographic'),'id':manga_id,'url':f'https://mangadex.org/title/{manga_id}','cover_url':f'https://uploads.mangadex.org/covers/{manga_id}/{cover}' if manga_id and cover else '','badge':badge})
+                rows.append({'score':self._score(query,display,full_title,preferred in reported_languages(attrs)), 'title':display,'full_title':full_title,'alternate_titles':alternate_titles,'structured_titles':titles,'author':author,'page_format':page_format(attrs),'descriptions':local_descriptions(attrs),'year':attrs.get('year'),'external_ids':_linked_external_ids(attrs),'available_languages':reported_languages(attrs),'adult':attrs.get('contentRating') in ('erotica','pornographic'),'id':manga_id,'url':f'https://mangadex.org/title/{manga_id}','cover_url':f'https://uploads.mangadex.org/covers/{manga_id}/{cover}' if manga_id and cover else '','badge':badge})
                 if len(rows)>=limit: break
             api_offset += processed; scanned += processed
             exhausted=bool((api_total and api_offset>=api_total) or (processed>=len(fetched) and len(fetched)<batch_size))

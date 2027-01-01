@@ -821,9 +821,17 @@ def run(target, options):
     pack = ROOT / ('en_' + target)
     tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(pack / 'sentencepiece.model'))
     model = ctranslate2.Translator(str(pack / 'model'), device='cpu', compute_type='int8')
-    reader = Reader(ROOT / 'detect.onnx', ROOT / 'read.onnx')
     words = Words(ROOT / 'words.txt')
     names = tuple(options.get('names') or ())
+    if options.get('text'):
+        keeper = Names(names, words, tuple(options.get('minor') or ()))
+        lines = json.loads(Path('text.json').read_text('ascii'))
+        full = [index for index, line in enumerate(lines) if line.strip()]
+        for index, message in zip(full, translate([keeper.lock(lines[index]) for index in full], tokenizer, model, keeper)):
+            lines[index] = message or lines[index]
+        print(json.dumps(lines))
+        return
+    reader = Reader(ROOT / 'detect.onnx', ROOT / 'read.onnx')
     font_path = str(ROOT / 'lettering.ttf')
     waiting = sorted(Path.cwd().glob('*.input'))
     while waiting:

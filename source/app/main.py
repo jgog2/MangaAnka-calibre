@@ -151,6 +151,7 @@ from calibre_plugins.manganana.common.core_helpers import (
 from calibre_plugins.manganana.common.i18n import interface_language, tr, UI_LANGUAGES
 from calibre_plugins.manganana.discovery.localized_titles import (
     add_title, base_language, is_same_title, search_alias)
+from calibre_plugins.manganana.discovery.page_format import hide_webtoons
 from calibre_plugins.manganana.books.imaging.local_translation import (
     TranslationCache, preview_records, translate_preview, translate_records)
 from calibre_plugins.manganana.app.settings.reader_language import (
@@ -390,6 +391,10 @@ def populate_download_languages(combo, available=None, preferred=None):
         combo.addItem(tr(language_label(choice)) if choice else tr('Not available'), choice)
     combo.setCurrentIndex(0)
     combo.blockSignals(False)
+
+
+def webtoon_text():
+    return tr('Only webtoons matched. Their long scrolling pages do not fit an eReader, so MangaAnkā hides them.')
 
 
 def unavailable_text():
@@ -2504,13 +2509,13 @@ class PreviewDetailWidget(QWidget):
         self.back.clicked.connect(self.back_requested.emit)
         bar.addWidget(self.back)
         self.pages = QComboBox(); self.pages.setAccessibleName('Output page')
-        for number in range(1, page_count+1): self.pages.addItem(f'Output Page {number}', number)
+        for number in range(1, page_count+1): self.pages.addItem(tr('Output Page {}').format(number), number)
         self.pages.setCurrentIndex(page-1)
         self.pages.currentIndexChanged.connect(self._page_changed)
         bar.addWidget(self.pages); bar.addStretch(1); bar.addWidget(QLabel(tr('Zoom:')))
         self.zoom = QComboBox(); self.zoom.setAccessibleName('Preview zoom')
         for factor in ZOOM_FACTORS:
-            self.zoom.addItem('Fit to Preview' if factor is None else f'{factor:.0%}', factor)
+            self.zoom.addItem(tr('Fit to Preview') if factor is None else f'{factor:.0%}', factor)
         self.zoom.currentIndexChanged.connect(self._apply_zoom)
         bar.addWidget(self.zoom); layout.addLayout(bar)
         self.dimensions = QLabel(tr('Rendering selected page locally…')); self.dimensions.setWordWrap(True)
@@ -3537,7 +3542,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self._active_query_cache_key = ''
         self._search_loaded_stale_cache = False
         self._alias_retried_sources = set()
-        self._search_alias = None
+        self._search_alias = None; self._format_evidence = {}; self._hidden_webtoons = 0
         self._search_user_interacted = False
         self._search_offsets = {}
         self._search_has_more = {}
@@ -6157,7 +6162,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._search_query=query
             self._search_resolution_complete=False
             self._active_query_cache_key=query_cache_key(
-                query, mode, prefs['language'] + '/' + reading_language(), prefs['show_adult_search_results'],
+                query, mode, prefs['language'] + '/' + reading_language() + '/pages', prefs['show_adult_search_results'],
                 (source.source_id for source in self.search_coordinator.sources),
                 prefs['prefer_colored'], prefs['search_enrichment'],
             )
@@ -6176,7 +6181,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             self._late_enrichment_by_provider={}
             self._enrichment_received=not bool(prefs['search_enrichment'])
             self._alias_retried_sources=set()
-            self._search_alias=None
+            self._search_alias=None; self._format_evidence={}; self._hidden_webtoons=0
             self._search_user_interacted=False
             self._search_loaded_stale_cache=False
             self.search_results.clear()
@@ -6531,6 +6536,15 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
         self.add_log('Direct-link canonical enrichment matched a high-confidence publication identity.')
         self._reset_reference_lookup()
         self._start_reference_lookup()
+
+    def _hide_webtoons(self):
+        """Scrolling comics cannot be laid out for an eReader, so they are not results."""
+        kept,hidden=hide_webtoons(self._search_content_results,self._external_candidates,self._format_evidence)
+        if hidden:
+            self._search_content_results=kept
+            self._hidden_webtoons+=hidden
+            self._rebuild_enriched_results(render=False)
+            self.add_log(f'Hid {hidden} scrolling comic listing(s) that cannot be formatted for an eReader.')
 
     def _maybe_start_alias_retries(self):
         """Search English-only sources by the English title when another language was typed."""
@@ -6935,6 +6949,7 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
             return
         if self._maybe_start_alias_retries():
             return
+        self._hide_webtoons()
         self._apply_late_search_enrichment(render=False)
         if self._search_resolution_complete:
             return
@@ -6963,6 +6978,9 @@ class MangaNanaDialog(FinalOutputViewMixin, FinalizationCoverMixin, ImportWorkfl
                 self.search_progress_text.setText(tr('Search cancelled; completed provider responses were reconciled.'))
             elif snap['all_failed']:
                 self.search_progress_text.setText(tr('All enabled sources failed. Use a red source pill to retry.'))
+            elif self._hidden_webtoons:
+                self.search_progress_text.setText(webtoon_text())
+                self._render_provider_search_results()
             else:
                 self.search_progress_text.setText(
                     tr('No results were returned for “{}”. Try another title, alternate title, or Direct Link.').format(self._search_query)

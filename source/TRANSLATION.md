@@ -8,6 +8,8 @@ Readers who chose Spanish, French or German see an offer beside a manga that is 
 
 The first time, the translator downloads about 255 to 340 MB. Afterwards it runs without internet, an account or a GPU; looking up character names is the one optional online step. Supported on 64-bit Windows and Linux, and Apple Silicon Macs with macOS 14 or newer. Everything goes into `plugins/MangaAnka-translator` in Calibre's configuration folder. Delete that folder to remove it.
 
+Once installed, the translator also translates a manga's description when MangaDex has no description in the reader's language.
+
 The preview opens at once with the original pages and replaces them as they are translated, the page being viewed first. Finished pages are kept for refreshes and for the export.
 
 Character names come from AniList, using only the series title or its AniList ID, and stay untranslated. The spelling on the page is never changed. Background characters whose names are ordinary words, such as Gross, are not protected. Turning off online search details turns this lookup off.

@@ -574,12 +574,21 @@ QPushButton#tertiaryAction {font-size:12px;}
         self.d.import_status.setVisible(bool(self.d._import_books) or inspecting)
 
     def metadata(self,md):
+        md=self.localized(md)
         text=normalize_description(md.get('description') or md.get('work_description'))
         text=re.sub(r'\s*\(Source\s*:[^()]*\)\s*$', '', text, flags=re.IGNORECASE)
         self.synopsis_field.set_text(text)
         super().metadata(md)
         if self._fit_hero_height() and hasattr(self.d,'inventory_stack'):
             self.inventory()
+
+    def localized(self,md):
+        """The same details in the reader's language, for display only."""
+        if not md or not hasattr(self.d,'translation_controls'):return md
+        if not hasattr(self,'local_details'):
+            from calibre_plugins.manganana.presentation.localized_details import LocalizedDetails
+            self.local_details=LocalizedDetails(self.d)
+        return self.local_details.localize(md)
 
     def _fit_hero_height(self):
         """The content owns its minimum; the page owns any necessary scrolling."""

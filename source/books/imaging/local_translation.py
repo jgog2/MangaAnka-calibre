@@ -124,6 +124,36 @@ def _run(settings, directory, check, count, progress, page=None):
     return [json.loads(line) for line in results.read_text('utf-8').splitlines()]
 
 
+def translate_text(text, settings, check):
+    """Translate plain paragraphs, such as a description, with the installed model."""
+    root, target, names, minor = settings
+    base = Path(root).resolve()
+    refresh_engine(base)
+    with tempfile.TemporaryDirectory(prefix='anka-translate-') as tmp:
+        folder = Path(tmp)
+        (folder / 'text.json').write_text(json.dumps(text.split('\n')), 'ascii')
+        options = json.dumps(dict(names=list(names), minor=list(minor), text=True))
+        with (folder / 'result.json').open('wb') as output, (folder / 'errors.txt').open('wb') as problems:
+            process = subprocess.Popen([str(interpreter(base)), '-I', str(base / 'engine.py'), target, options],
+                                       cwd=folder, env=clean_environment(), stdin=subprocess.DEVNULL,
+                                       stdout=output, stderr=problems,
+                                       creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            deadline = time.monotonic() + 120
+            try:
+                while process.poll() is None:
+                    check()
+                    if time.monotonic() > deadline:
+                        raise TimeoutError('timeout')
+                    time.sleep(.1)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+        if process.returncode:
+            raise RuntimeError((folder / 'errors.txt').read_text('utf-8', 'replace').strip().splitlines()[-1:] or 'failed')
+        return '\n'.join(json.loads((folder / 'result.json').read_text('utf-8')))
+
+
 def translate_preview(records, settings, check, cache, ready, prefer=lambda: (), *, runner=_run):
     """Translate pages one at a time into the cache, the page being viewed first."""
     keys = [page_key(record, settings) for record in records]

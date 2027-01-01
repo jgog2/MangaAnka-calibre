@@ -547,18 +547,21 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         d.hero_stats.setFixedWidth(175)
         d.selected_cover.setStyleSheet('background:#0c151e;border:1px solid #47596c;border-radius:7px;')
 
+    def localized(self, md):
+        return md
+
     def details(self):
         from calibre_plugins.manganana.metadata.description_text import normalize_description
         d=self.d;view=QDialog(d);view.setWindowTitle(tr('Selected work · full synopsis and metadata'))
         layout=QVBoxLayout(view);scroll=QScrollArea();scroll.setWidgetResizable(True)
         text=QLabel();text.setTextFormat(Qt.TextFormat.PlainText);text.setWordWrap(True)
         text.setContentsMargins(12,12,20,12)
-        md=getattr(d,'_immediate_info',None) or d.loaded_metadata or {}
-        text.setText('\n\n'.join(f'{label}: {normalize_description(md[key])}' for label,key in
+        md=self.localized(getattr(d,'_immediate_info',None) or d.loaded_metadata or {})
+        text.setText('\n\n'.join(f'{tr(label)}: {normalize_description(md[key])}' for label,key in
             (('Title','title'),('Author','author'),('Artist','artist'),('Status','status'),
              ('Release','year'),('Description','description')) if md.get(key)))
         if md.get('tags'):
-            text.setText(text.text()+'\n\nGenres: '+', '.join(str(tag)for tag in md['tags']))
+            text.setText(text.text()+'\n\n'+tr('Genres')+': '+', '.join(str(tag)for tag in md['tags']))
         scroll.setWidget(text);layout.addWidget(scroll,1)
         close=QPushButton(tr('Done'));close.clicked.connect(view.accept);layout.addWidget(close)
         view.resize(640,480);view.exec()
@@ -985,7 +988,7 @@ QLineEdit QToolButton {padding:0; margin:0; min-height:0; min-width:0;
         for i,tile in enumerate(self.skeleton.tiles):
             tile.setVisible(i < (5 if wide else 3))
         self.inventory()
-        self.empty_state(getattr(d,"_immediate_info",None) or d.loaded_metadata or {})
+        self.empty_state(self.localized(getattr(d,"_immediate_info",None) or d.loaded_metadata or {}))
 
     @staticmethod
     def presentation_style():

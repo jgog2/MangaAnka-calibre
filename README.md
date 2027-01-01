@@ -97,7 +97,7 @@ If you read in Spanish, French or German and a manga is only available in Englis
 
 To search KaliScans, enable **KaliScans** under **Manga Sources** and **Show 18+ search results** in **Preferences**. The source is off by default because its maturity tags are inconsistent. Use **Chapters** and search or paste a KaliScans series link. MangaAnkā treats this catalog as English because the sampled listings did not include reliable per-chapter translation labels.
 
-Scrolling comics download as long images. They are not split into pages.
+Webtoons are hidden from search because their long scrolling pages do not fit an eReader. One opened from a link still downloads, but is not split into pages.
 
 The Ko-fi button beside Settings opens [jgog2’s support page](https://ko-fi.com/jgog2) in your browser.
 

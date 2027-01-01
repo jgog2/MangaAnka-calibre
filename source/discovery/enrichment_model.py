@@ -67,6 +67,7 @@ class ExternalMangaCandidate:
     adult: bool = None
     retrieved_at: float = field(default_factory=time.time)
     volume_context: VolumeBoundaryEvidence = None
+    country: str = ''
 
     @property
     def titles(self):

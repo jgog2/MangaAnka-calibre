@@ -3,6 +3,7 @@
 ## 1.1.0 (unreleased)
 
 ### Added
+- Manga details in your language: MangaDex's own title and description when it has them, translated status and genres, and otherwise a machine-translated description once the translator is installed.
 - MangaAnkā asks once which language you read in: English, Spanish, French or German. Menus, titles, search and downloads follow it, and it can be changed in Settings.
 - Search by a manga's Spanish, French, German or other local title. English-only sources are searched again by the English title. With a non-English interface, search results show the local title when one is known.
 - Alternate Titles names more languages instead of listing them as Unknown.
@@ -15,13 +16,14 @@
 - New-chapter inbox for bookmarks: a mailbox beside Settings, with a blue dot for unread updates. Bookmarks are checked about every 6 hours while MangaAnkā is open. This can be turned off, or started by hand.
 
 ### Changed
+- Webtoons are hidden from search, because their long scrolling pages do not fit an eReader. Listings with no format information can still appear.
 - Downloads are available in English, Spanish, French and German. Version 1.0 also listed Italian, Portuguese, Russian, Polish and several Asian languages, which are no longer offered.
 - Spanish is one choice. The Spain or Latin America version with more chapters is used.
 - Search results show whether a manga is in your language instead of listing every language.
 - Releases no longer have codenames.
 
 ### Known limits
-- Scrolling comics download as they are, without being split into pages.
+- A webtoon opened from a link or bookmark downloads as it is, without being split into pages.
 - Offline translation is machine translation and makes mistakes. It reads English pages only and is not available on Intel Macs.
 - Bookmarks are not checked while the MangaAnkā window is closed. The first check of a bookmark only records its existing chapters.
 - MangaDex is the only multilingual source. MangaPill, WeebCentral, MangaK and Atsu are English only.
