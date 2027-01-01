@@ -7,20 +7,20 @@
 </p>
 
 <p align="center">
-  Search multiple manga sources, download volumes or chapters, or prepare your own CBZ, PDF and image-based EPUB files. Preview the result and add finished books directly to your calibre library.
+  Search multiple manga sources, download volumes or chapters, or prepare your own CBZ, PDF and image-based EPUB files.
 </p>
 
 <p align="center">
-  <a href="https://github.com/jgog2/MangaNana-calibre/releases/download/v1.1.0/MangaAnka-v1.1.0.zip">
+  <a href="https://github.com/jgog2/MangaAnka-calibre/releases/download/v1.1.0/MangaAnka-v1.1.0.zip">
     <img src="https://img.shields.io/badge/Download-Plugin-66B7A8?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;labelColor=182825" alt="Download the calibre plugin">
   </a>
   <a href="#install">
     <img src="https://img.shields.io/badge/Installation-Guide-36574F?style=for-the-badge&amp;labelColor=182825" alt="Installation guide">
   </a>
-  <a href="https://github.com/jgog2/MangaNana-calibre">
+  <a href="https://github.com/jgog2/MangaAnka-calibre">
     <img src="https://img.shields.io/badge/Source-Code-36574F?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;labelColor=182825" alt="View source code">
   </a>
-  <a href="https://github.com/jgog2/MangaNana-calibre/issues">
+  <a href="https://github.com/jgog2/MangaAnka-calibre/issues">
     <img src="https://img.shields.io/badge/Report-Issue-36574F?style=for-the-badge&amp;labelColor=182825" alt="Report an issue">
   </a>
 </p>
@@ -29,19 +29,19 @@
 
 ![MangaAnkā volume search, provider results, and selected volumes](docs/readme/01-volume-search.png)
 
-Search across supported manga providers, browse publication volume groups, and select individual books or ranges. Volume covers, chapter coverage, and source information help you decide exactly what to add.
+Search across manga providers and select individual books or ranges.
 
 ## Chapter mode
 
 ![MangaAnkā chapter selection and chapter artwork](docs/readme/02-chapter-mode.png)
 
-Switch to individual chapters to collect specific entries, extras, or material outside a full volume. Chapter identities and available volume associations stay visible throughout selection.
+Switch to individual chapters to collect specific entries, extras, or material outside a full volume.
 
-## Import your own CBZ and PDF files
+## Import your own CBZ, PDF and image-based EPUB files
 
 ![MangaAnkā local CBZ and PDF import workspace](docs/readme/03-import-books.png)
 
-Bring existing CBZ and PDF books into the same customization and calibre workflow. Review the selected files before preparing their metadata and output.
+Customize existing CBZ, PDF and image-based EPUB books before adding them to calibre.
 
 ## Page customization
 
@@ -65,25 +65,25 @@ Inspect your pages with device-oriented preview settings, including the Kobo Lib
 
 ![MangaAnkā Finalization and stamped volume cover preview](docs/readme/07-cover-stamping.png)
 
-Edit titles, authors, series numbers, and covers before import. Optional cover stamping identifies the volume or chapter directly on the cover, making finished books easier to recognize in calibre.
+Edit titles, authors, series numbers, and covers before import. Optional cover stamping identifies the volume or chapter directly on the cover, making finished books easier to recognize in calibre and on your eReader.
 
 ## Provider tags & source settings
 
 ![MangaAnkā supported providers and source preferences](docs/readme/08-provider-settings.png)
 
-Use MangaDex, MangaPill, WeebCentral, MangaK, and Atsu, or turn on Amilova, with identifiable source badges throughout browsing. Enable or disable providers from Settings while keeping publication-reference options separate from the download source.
+Use MangaDex, MangaPill, WeebCentral, MangaK, and Atsu, or turn on Amilova, with identifiable source badges throughout browsing. Enable or disable providers from Settings while keeping publication-reference options separate from the download source. If searches are slow, try disabling providers you rarely use.
 
 ## Bookmarks
 
 ![MangaAnkā provider-specific saved manga entries](docs/readme/09-bookmarks.png)
 
-Heart a specific manga entry from a specific provider to save it for later. Return to your saved titles in the Bookmarks view without repeating a search.
+Heart a specific manga entry from a specific provider to save it for later. Return to your saved titles in the Bookmarks view.
 
 The mailbox beside Settings shows a blue dot when a bookmarked manga has new chapters. Bookmarks are checked about every 6 hours while MangaAnkā is open, or whenever you choose **Check now**. The first check only records the chapters that already exist.
 
 ## Formats and languages
 
-Save books as **CBZ, PDF or EPUB**, or as **AZW3 for Kindle (experimental)**. AZW3 output has not been checked on a physical Kindle, so [feedback is welcome](https://github.com/jgog2/MangaNana-calibre/issues).
+Save books as **CBZ, PDF or EPUB**, or as **AZW3 for Kindle (experimental)**. AZW3 output has not been checked on a physical Kindle, so [feedback is welcome](https://github.com/jgog2/MangaAnka-calibre/issues).
 
 ![MangaAnkā asking which language you read in: English, Español, Français or Deutsch](docs/readme/10-reading-language.png)
 
@@ -105,13 +105,13 @@ The Ko-fi button beside Settings opens [jgog2’s support page](https://ko-fi.co
 
 ## Install
 
-Download **[MangaAnka-v1.1.0.zip](https://github.com/jgog2/MangaNana-calibre/releases/download/v1.1.0/MangaAnka-v1.1.0.zip)** for Calibre 9.13 or newer. Use the plugin ZIP rather than either source-code archive. In calibre, open **Preferences → Plugins → Load plugin from file**, select the ZIP, and restart calibre if prompted. **Do not extract the plugin ZIP.**
+Download **[MangaAnka-v1.1.0.zip](https://github.com/jgog2/MangaAnka-calibre/releases/download/v1.1.0/MangaAnka-v1.1.0.zip)** for Calibre 9.13 or newer. Use the plugin ZIP rather than either source-code archive. In calibre, open **Preferences → Plugins → Load plugin from file**, select the ZIP, and restart calibre if prompted. **Do not extract the plugin ZIP.**
 
 MangaAnkā runs as a calibre plugin. Online access and available material depend on each provider. Some metadata integrations, including Google Books, are optional.
 
 ## Compatibility and feedback
 
-MangaAnkā 1.1.0 requires **Calibre 9.13 or newer**. Windows testing uses Calibre 9.13.0; Linux/macOS remain unqualified. Older Calibre versions are not supported by this release. See [COMPATIBILITY.md](source/COMPATIBILITY.md) for version, resource-growth and upgrade limitations. For problems, open a [GitHub issue](https://github.com/jgog2/MangaNana-calibre/issues) and include your calibre version, operating system, steps to reproduce, and relevant Activity Log output.
+MangaAnkā 1.1.0 requires **Calibre 9.13 or newer**. Windows is the primary test platform. The 1.1.0 ZIP also had limited testing on Linux with Calibre 9.18. macOS has not been tested. Older Calibre versions are not supported by this release. See [COMPATIBILITY.md](source/COMPATIBILITY.md) for version, resource-growth and upgrade limitations. For problems, open a [GitHub issue](https://github.com/jgog2/MangaAnka-calibre/issues) and include your calibre version, operating system, steps to reproduce, and relevant Activity Log output.
 
 ## License
 

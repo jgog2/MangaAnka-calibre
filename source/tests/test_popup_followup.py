@@ -24,7 +24,7 @@ class FollowupTests(unittest.TestCase):
         lab=self.lab;cancelled=lambda:False
         with patch.dict(lab.prefs,popup_test_update_scenario='official'),patch.object(lab,'_OFFICIAL_FETCH',return_value=b'[]') as fetch:
             self.assertEqual(lab.release_response(lab.release_updates.API_URL,10000,cancelled),b'[]')
-            fetch.assert_called_once_with('https://api.github.com/repos/jgog2/MangaNana-calibre/releases?per_page=50',10000,cancelled)
+            fetch.assert_called_once_with('https://api.github.com/repos/jgog2/MangaAnka-calibre/releases?per_page=50',10000,cancelled)
 
     def test_explicit_simulation_is_marked_and_does_not_reconfigure_real_checks(self):
         lab=self.lab

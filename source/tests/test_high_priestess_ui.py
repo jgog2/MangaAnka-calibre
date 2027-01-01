@@ -313,7 +313,7 @@ class HighPriestessUiContracts(unittest.TestCase):
 
     def test_plugin_metadata_exact_contract(self):
         self.assertIn("author = 'jgog'",PLUGIN)
-        self.assertIn('description = "Reading manga shouldn\'t turn into a damn IT project."',PLUGIN)
+        self.assertIn("description = ''", PLUGIN)
 
     def test_reference_lookup_uses_selected_work_not_raw_search_box_text(self):
         from tests.rc_ui_behavior import assert_contract

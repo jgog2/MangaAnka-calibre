@@ -4,7 +4,7 @@ from calibre_plugins.manganana.version_info import CALIBRE_VERSION
 
 class MangaNanaCalibrePlugin(InterfaceActionBase):
     name = 'MangaNana'
-    description = "Reading manga shouldn't turn into a damn IT project."
+    description = ''
     supported_platforms = ['windows', 'osx', 'linux']
     author = 'jgog'
     version = CALIBRE_VERSION

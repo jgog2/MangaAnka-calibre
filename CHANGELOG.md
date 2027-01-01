@@ -16,6 +16,7 @@
 - New-chapter inbox for bookmarks: a mailbox beside Settings, with a blue dot for unread updates. Bookmarks are checked about every 6 hours while MangaAnkā is open. This can be turned off, or started by hand.
 
 ### Changed
+- Removed the tagline from the Calibre plugin listing.
 - Webtoons are hidden from search, because their long scrolling pages do not fit an eReader. Listings with no format information can still appear.
 - Downloads are available in English, Spanish, French and German. Version 1.0 also listed Italian, Portuguese, Russian, Polish and several Asian languages, which are no longer offered.
 - Spanish is one choice. The Spain or Latin America version with more chapters is used.
@@ -27,6 +28,6 @@
 - Offline translation is machine translation and makes mistakes. It reads English pages only and is not available on Intel Macs.
 - Translating a volume takes longer than downloading it, usually 2 to 10 minutes, and older computers need longer. MangaAnkā shows the time left and, after the first translation, an estimate for your computer.
 - Bookmarks are not checked while the MangaAnkā window is closed. The first check of a bookmark only records its existing chapters.
-- MangaDex is the only multilingual source. MangaPill, WeebCentral, MangaK and Atsu are English only.
+- MangaDex and the optional Amilova source offer chapters in multiple languages. Availability varies by title. MangaPill, WeebCentral, MangaK and Atsu offer English chapters.
 - Detailed log entries and messages from external sites may still appear in English.
 - AZW3 output has not been checked on a physical Kindle.

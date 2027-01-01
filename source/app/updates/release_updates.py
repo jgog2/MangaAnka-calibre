@@ -10,7 +10,8 @@ from urllib.parse import urlparse
 from pathlib import PurePosixPath
 from zipfile import ZipFile
 
-REPOSITORY = 'jgog2/MangaNana-calibre'
+REPOSITORY = 'jgog2/MangaAnka-calibre'
+OFFICIAL_REPOSITORIES = (REPOSITORY, 'jgog2/MangaNana-calibre')
 API_URL = 'https://api.github.com/repos/' + REPOSITORY + '/releases?per_page=50'
 MAX_DOWNLOAD = 64 * 1024 * 1024
 STABLE = re.compile(r'^v?(\d+)\.(\d+)\.(\d+)$')
@@ -31,7 +32,8 @@ def current_version(value):
 def official_asset_url(url):
     parsed = urlparse(url)
     return (parsed.scheme == 'https' and parsed.netloc == 'github.com'
-        and parsed.path.startswith('/' + REPOSITORY + '/releases/download/')
+        and any(parsed.path.startswith('/' + repo + '/releases/download/')
+                for repo in OFFICIAL_REPOSITORIES)
         and not parsed.username and not parsed.password and not parsed.query and not parsed.fragment)
 
 

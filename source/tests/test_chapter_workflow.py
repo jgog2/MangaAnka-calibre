@@ -38,9 +38,10 @@ class ChapterWorkflowTests(unittest.TestCase):
         self.assertIs(decision.selected, pill)
         self.assertEqual(0, decision.selected.native_volumes)
 
-    def test_readme_has_the_plain_language_tagline(self):
+    def test_source_readme_links_to_the_project_and_changelog(self):
         readme = (Path(__file__).resolve().parent.parent / 'README.md').read_text(encoding='utf-8')
-        self.assertIn("Reading manga shouldn't turn into a damn IT project.", readme)
+        self.assertIn("(../README.md)", readme)
+        self.assertIn("(../CHANGELOG.md)", readme)
 
 
 if __name__ == '__main__':

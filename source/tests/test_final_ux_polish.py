@@ -54,7 +54,7 @@ class UpdateChannelsTests(unittest.TestCase):
         self.assertIsNone(select_release([release('v0.14.0')],'0.14.0'))
         self.assertEqual(select_release([release('v0.14.0')],'0.14.0-dev')['version'],'0.14.0')
         r=select_release([release('v0.14.1')],'0.14.0-dev')
-        self.assertEqual(r['notes_url'],'https://github.com/jgog2/MangaNana-calibre/releases/tag/v0.14.1')
+        self.assertEqual(r['notes_url'],'https://github.com/jgog2/MangaAnka-calibre/releases/tag/v0.14.1')
         with self.assertRaises(ValueError):current_version('broken')
 
 
