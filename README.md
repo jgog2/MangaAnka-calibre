@@ -71,7 +71,7 @@ Edit titles, authors, series numbers, and covers before import. Optional cover s
 
 ![MangaAnkā supported providers and source preferences](docs/readme/08-provider-settings.png)
 
-Use MangaDex, MangaPill, WeebCentral, MangaK, Atsu, and KaliScans, with identifiable source badges throughout browsing. Enable or disable providers from Settings while keeping publication-reference options separate from the download source.
+Use MangaDex, MangaPill, WeebCentral, MangaK, and Atsu, or turn on Amilova, with identifiable source badges throughout browsing. Enable or disable providers from Settings while keeping publication-reference options separate from the download source.
 
 ## Bookmarks
 
@@ -92,10 +92,6 @@ If a chapter list includes multiple languages, MangaAnkā excludes entries tagge
 ### Offline translation (experimental)
 
 If you read in Spanish, French or German and a manga is only available in English, MangaAnkā offers to translate it. The first time downloads about 255 to 340 MB. After that it runs on your own computer, free and without an account. The preview shows the translated pages before you export. Expect mistakes: in testing, about one line in five was wrong or awkward. See [TRANSLATION.md](source/TRANSLATION.md).
-
-### KaliScans
-
-To search KaliScans, enable **KaliScans** under **Manga Sources** and **Show 18+ search results** in **Preferences**. The source is off by default because its maturity tags are inconsistent. Use **Chapters** and search or paste a KaliScans series link. MangaAnkā treats this catalog as English because the sampled listings did not include reliable per-chapter translation labels.
 
 Webtoons are hidden from search because their long scrolling pages do not fit an eReader. One opened from a link still downloads, but is not split into pages.
 

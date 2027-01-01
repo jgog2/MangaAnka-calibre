@@ -299,8 +299,6 @@ class ChapterInbox(QObject):
             source = SOURCE_REGISTRY.get(row['source_id'])
             if source is None or not is_source_enabled(prefs, source) or source.parse_manga_ref(row['url']) is None:
                 continue
-            if getattr(source, 'requires_adult_preference', False) and not prefs['show_adult_search_results']:
-                continue
             language = self.language_for(key, row, source)
             if self.tracker.due(key, language, now, force):
                 found.append(dict(key=key, row=dict(row), source=source, language=language))

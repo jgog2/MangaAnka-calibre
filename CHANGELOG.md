@@ -8,7 +8,7 @@
 - Search by a manga's Spanish, French, German or other local title. English-only sources are searched again by the English title. With a non-English interface, search results show the local title when one is known.
 - Alternate Titles names more languages instead of listing them as Unknown.
 - Experimental offline translation of English pages into French, German or Spanish, offered when a manga is not available in your language. Free, without an account.
-- Optional KaliScans search, series links and chapter downloads with the 18+ preference enabled.
+- Optional Amilova source, off by default. Turn it on in Manga Sources.
 - A Ko-fi support button beside Settings.
 - EPUB output and import for image-based manga EPUBs.
 - Experimental AZW3 output for Kindle.

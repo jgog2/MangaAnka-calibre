@@ -127,7 +127,6 @@ PYTHON_FILES = (
     'providers/__init__.py',
     'providers/atsu_acquisition.py',
     'providers/atsu_source.py',
-    'providers/kaliscans_source.py',
     'providers/amilova_source.py',
     'books/imaging/strip_layout.py',
     'books/imaging/local_translation.py',

@@ -160,7 +160,6 @@ from calibre_plugins.manganana.providers.mangadex_source import MangaDexSource
 from calibre_plugins.manganana.providers.mangapill_source import MangaPillSource
 from calibre_plugins.manganana.providers.mangak_source import MangaKSource
 from calibre_plugins.manganana.providers.atsu_source import AtsuSource
-from calibre_plugins.manganana.providers.kaliscans_source import KaliScansSource
 from calibre_plugins.manganana.providers.amilova_source import AmilovaSource
 from calibre_plugins.manganana.providers.weebcentral_source import WeebCentralSource
 from calibre_plugins.manganana.providers.source_registry import SourceRegistry
@@ -511,10 +510,9 @@ MANGAPILL_SOURCE = MangaPillSource()
 WEEBCENTRAL_SOURCE = WeebCentralSource()
 MANGAK_SOURCE = MangaKSource()
 ATSU_SOURCE = AtsuSource()
-KALISCANS_SOURCE = KaliScansSource()
 AMILOVA_SOURCE = AmilovaSource()
 SOURCE_REGISTRY = SourceRegistry((MANGADEX_SOURCE, MANGAPILL_SOURCE, WEEBCENTRAL_SOURCE,
-                                  MANGAK_SOURCE, ATSU_SOURCE, KALISCANS_SOURCE, AMILOVA_SOURCE))
+                                  MANGAK_SOURCE, ATSU_SOURCE, AMILOVA_SOURCE))
 SOURCE_COORDINATOR = SourceCoordinator(SOURCE_REGISTRY)
 ENRICHMENT_REGISTRY = DEFAULT_ENRICHMENT_REGISTRY
 
@@ -3175,9 +3173,6 @@ class MangaSourcesDialog(QDialog):
                 ))
                 layout.addWidget(icon)
             name = QLabel(spec.get('text') or source.display_name)
-            if getattr(source, 'requires_adult_preference', False):
-                name.setText(name.text() + '  ·  18+')
-                name.setToolTip(tr('Enable “Show 18+ search results” in Preferences to load this title.'))
             name.setStyleSheet('font-size:12px; font-weight:750; color:#F1F1F1;')
             layout.addWidget(name); layout.addStretch(1)
             checkbox = QCheckBox(tr('Enabled'))

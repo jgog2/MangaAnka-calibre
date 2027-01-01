@@ -14,7 +14,7 @@ from calibre_plugins.manganana.discovery.canonical_identity import edition_ident
 SCHEMA_VERSION = 2
 MAX_RECORDS = 500
 MAX_BYTES = 1024 * 1024
-PROVIDERS = frozenset(('mangadex', 'mangapill', 'weebcentral', 'mangak', 'atsu', 'kaliscans', 'amilova'))
+PROVIDERS = frozenset(('mangadex', 'mangapill', 'weebcentral', 'mangak', 'atsu', 'amilova'))
 TEXT_FIELDS = ('source_name', 'title', 'full_title', 'canonical_title', 'canonical_work_id',
     'work_family_id', '_canonical_identity_confidence', 'identity_confidence', 'author',
     'edition', 'edition_class', 'badge', 'publication_format', 'publication_type',

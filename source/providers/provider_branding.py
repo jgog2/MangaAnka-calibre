@@ -20,7 +20,6 @@ DEFAULT_PROVIDER_BRAND = ProviderBrand('', 'Provider', '#555B61')
 
 PROVIDER_BRANDS = {
     'amilova': ProviderBrand('amilova', 'Amilova', '#C33379'),
-    'kaliscans': ProviderBrand('kaliscans', 'KaliScans', '#B33B71'),
     'mangak': ProviderBrand(
         source_id='mangak', display_name='MangaK', accent_color='#C12032',
         icon_path='images/favicon_mangak_io_32x32.png',
@@ -45,7 +44,6 @@ PROVIDER_BRANDS = {
 
 _PROVIDER_TITLE_PATHS = {
     'amilova': re.compile(r'^/(?:fr/BD-manga|(?:en|es|de)/comics-manga)/\d+/[\w%-]+\.html$'),
-    'kaliscans': re.compile(r'^/series/[a-z0-9][a-z0-9-]*/?$'),
     'mangak': re.compile(r'^/(?!home/?$|search/?$|login/?$|register/?$|bookmarks/?$|history/?$|genres/?$|authors/?$|tags/?$|contact/?$|dmca/?$|sitemap/?$)[a-z0-9]+(?:-[a-z0-9]+)*/?$'),
     'atsu': re.compile(r'^/manga/[A-Za-z0-9_-]+/?$'),
     'mangadex': re.compile(
@@ -81,7 +79,6 @@ def safe_provider_public_url(source_id, value):
         'mangak': {'mangak.io', 'www.mangak.io'},
         'atsu': {'atsu.moe', 'www.atsu.moe'},
         'amilova': {'amilova.com', 'www.amilova.com'},
-        'kaliscans': {'kaliscans.org'},
         'mangadex': {'mangadex.org', 'www.mangadex.org'},
         'mangapill': {'mangapill.com', 'www.mangapill.com'},
         'weebcentral': {'weebcentral.com', 'www.weebcentral.com'},
