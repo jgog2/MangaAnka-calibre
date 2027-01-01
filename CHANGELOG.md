@@ -25,7 +25,7 @@
 ### Known limits
 - A webtoon opened from a link or bookmark downloads as it is, without being split into pages.
 - Offline translation is machine translation and makes mistakes. It reads English pages only and is not available on Intel Macs.
-- Translating a volume takes much longer than downloading it, often 10 minutes or more, and older computers need longer. MangaAnkā shows the time left and, after the first translation, an estimate for your computer.
+- Translating a volume takes longer than downloading it, usually 2 to 10 minutes, and older computers need longer. MangaAnkā shows the time left and, after the first translation, an estimate for your computer.
 - Bookmarks are not checked while the MangaAnkā window is closed. The first check of a bookmark only records its existing chapters.
 - MangaDex is the only multilingual source. MangaPill, WeebCentral, MangaK and Atsu are English only.
 - Detailed log entries and messages from external sites may still appear in English.

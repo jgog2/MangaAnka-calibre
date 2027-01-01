@@ -28,7 +28,7 @@ def time_needed():
     seconds = prefs['translation_page_seconds']
     if seconds:
         return tr('A 200-page volume takes about {} on this computer.').format(duration(200 * seconds))
-    return tr('A volume can take 10 minutes or more, longer on older computers.')
+    return tr('A volume usually takes 2 to 10 minutes, longer on older computers.')
 
 
 class SetupWorker(QThread):

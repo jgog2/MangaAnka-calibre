@@ -279,7 +279,7 @@ def translate_records(records, settings, check, log=None, *, runner=_run, cache=
         return records, (0,0,0)
     results = []
     total = skipped = unchanged = 0
-    fresh, clock = 0, None
+    fresh, clock, logged = 0, None, 0
     if report:
         report(0, len(records), None)
     # Bound temporary disk space and preserve disk-backed imports.
@@ -298,7 +298,10 @@ def translate_records(records, settings, check, log=None, *, runner=_run, cache=
             done += start + known
             if report:
                 report(done, len(records), left)
-            if log and (done % 25 == 0 or done == len(records)):
+            # Several pages can finish together, so a multiple of 25 may be passed over.
+            nonlocal logged
+            if log and (done // 25 > logged // 25 or done == len(records) > logged):
+                logged = done
                 log(tr('Translated {} of {} pages').format(done,len(records)))
         if not missing:
             progress(0)

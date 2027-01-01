@@ -16,7 +16,7 @@ Character names come from AniList, using only the series title or its AniList ID
 
 ## How long it takes
 
-Translation is much slower than downloading. A 200-page volume often takes 10 minutes or more, and older computers need longer. The progress line shows pages done and the time left, the activity log records the total, and after the first translation MangaAnkā estimates the time for your computer.
+Translation is slower than downloading. A 200-page volume usually takes 2 to 10 minutes, and older computers need longer. A 192-page volume took 2 minutes on a Ryzen 5 5600 desktop. The progress line shows pages done and the time left, the activity log records the total, and after the first translation MangaAnkā estimates the time for your computer.
 
 It runs on the processor, using several pages at once when there are enough cores and free memory (about 1.5 GB for each). It runs at lower priority, so the computer stays usable. The graphics card is not used.
 

@@ -109,6 +109,20 @@ class TranslationTests(unittest.TestCase):
         self.assertIn('15 of 223',translation_progress(30,1,1,15,223,600))
         self.assertIn('10 min',translation_progress(30,1,1,15,223,600))
 
+    def test_log_milestones_survive_pages_finishing_together(self):
+        def jumpy(settings,folder,check,count,progress):
+            rows=fake_run(settings,folder,check,count,progress)
+            for done in (*range(3,count,3),count):
+                progress(done)
+            return rows
+        records=[dict(size=self.image.size,image=self.image) for _ in range(130)]
+        log=[]
+        translate_records(records,self.settings,lambda:None,log.append,runner=jumpy)
+        reached=[int(line.split()[1]) for line in log if line.startswith('Translated ') and ' of ' in line]
+        self.assertEqual([1,2,3,4,5],[value//25 for value in reached[:5]])
+        self.assertEqual(130,reached[-1])
+        self.assertEqual(len(set(reached)),len(reached))
+
     def test_workers_follow_the_computer(self):
         from unittest import mock
         from calibre_plugins.manganana.books.imaging import local_translation as module

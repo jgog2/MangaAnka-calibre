@@ -906,6 +906,6 @@ _STRINGS = {
     "this is the slow part": ("c’est l’étape la plus longue", "das ist der langsamste Teil", "esta es la parte lenta"),
     "Translation took {}, {} seconds per page.": ("Traduction terminée en {}, {} secondes par page.", "Übersetzung dauerte {}, {} Sekunden pro Seite.", "La traducción tardó {}, {} segundos por página."),
     "A 200-page volume takes about {} on this computer.": ("Un tome de 200 pages prend environ {} sur cet ordinateur.", "Ein Band mit 200 Seiten dauert auf diesem Computer etwa {}.", "Un tomo de 200 páginas tarda unos {} en este equipo."),
-    "A volume can take 10 minutes or more, longer on older computers.": ("Un tome peut prendre 10 minutes ou plus, davantage sur un ordinateur ancien.", "Ein Band kann 10 Minuten oder länger dauern, auf älteren Computern noch länger.", "Un tomo puede tardar 10 minutos o más, y más en equipos antiguos."),
+    "A volume usually takes 2 to 10 minutes, longer on older computers.": ("Un tome prend généralement de 2 à 10 minutes, davantage sur un ordinateur ancien.", "Ein Band dauert meist 2 bis 10 Minuten, auf älteren Computern länger.", "Un tomo suele tardar de 2 a 10 minutos, y más en equipos antiguos."),
     "Finishing…": ("Finalisation…", "Wird abgeschlossen…", "Finalizando…"),
 }
